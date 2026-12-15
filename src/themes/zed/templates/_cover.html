@@ -1,5 +1,5 @@
-{% macro cover(article) -%}
-  {% set art = article | cover_art %}
+{% macro cover(article, art=none) -%}
+  {% set art = art or (article | cover_art) %}
   {% set bg, fg, ink = art.palette %}
   {% set key = art.key | e %}
   <svg class="cover" data-style="{{ art.style }}" viewBox="0 0 800 450"

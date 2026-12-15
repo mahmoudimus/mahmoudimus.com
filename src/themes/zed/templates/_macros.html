@@ -43,9 +43,10 @@
    by the blog/TIL index and the landing teaser so they stay in sync. #}
 {% macro feature_cards(articles) %}
   <div class="feature-grid">
+    {% set covers = articles | featured_covers %}
     {% for article in articles[:3] %}
       <a class="feature-card" href="{{ SITEURL }}/{{ article.url }}">
-        <span class="cover-wrap">{{ cover(article) }}</span>
+        <span class="cover-wrap">{{ cover(article, covers[loop.index0]) }}</span>
         <span class="card-body">
           <span class="card-title">{{ article.title }}</span>
           {% set blurb = article.excerpt or (article.summary | striptags) %}

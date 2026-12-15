@@ -1,11 +1,13 @@
+import re
 import unittest
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
 from jinja2 import Environment, FileSystemLoader
 
-from src.jinja_filters.covers import cover_art
+from src.jinja_filters.covers import cover_art, featured_covers
 
 
 def post(slug, title="An example", content="<p>Example text</p>"):
@@ -13,6 +15,27 @@ def post(slug, title="An example", content="<p>Example text</p>"):
 
 
 class CoverTests(unittest.TestCase):
+    def test_featured_cards_resolve_collisions_without_displacing_unique_choices(self):
+        root = Path(__file__).resolve().parents[1] / "src/themes/zed/templates"
+        env = Environment(loader=FileSystemLoader(root))
+        env.filters.update(cover_art=cover_art, featured_covers=featured_covers,
+                           seedint=str, domain=str)
+        render = env.get_template("_macros.html").module.feature_cards
+        posts = [post(slug) for slug in (
+            "decrypting-dji-assistant-logs", "deobfuscating-rhadamanthys",
+            "retiring-my-git-subrepo-fork-for-copybara",
+        )]
+        for article in posts:
+            article.date = date(2026, 12, 15)
+        for count in range(4):
+            html = render(posts[:count])
+            styles = re.findall(r'data-style="(\w+)"', html)
+            colors = re.findall(r'<rect width="800" height="450" fill="(#[\da-f]+)"', html)
+            self.assertEqual(len(set(styles)), count)
+            self.assertEqual(len(set(colors)), count)
+        self.assertEqual(styles, ["echo", "current", "orbits"])
+        self.assertEqual(colors, ["#123ed9", "#ffe5cf", "#142920"])
+
     def test_choice_is_per_slug_and_independent_of_edits(self):
         def choice(article):
             art = cover_art(article)

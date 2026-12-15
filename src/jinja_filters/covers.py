@@ -69,6 +69,21 @@ def _terms(title, content):
     return [spelling[k] for k in sorted(counts, key=score, reverse=True)[:16]]
 
 
+def featured_covers(articles):
+    """Keep the newest occurrence of each choice and fill gaps on repeats."""
+    cards = [cover_art(article) for article in articles[:3]]
+    for field, options in (("style", _STYLES), ("palette", _PALETTES)):
+        # Reserve later cards' unique choices before assigning replacements.
+        preferred = {card[field] for card in cards}
+        unused = iter(option for option in options if option not in preferred)
+        seen = set()
+        for card in cards:
+            if card[field] in seen:
+                card[field] = next(unused)
+            seen.add(card[field])
+    return cards
+
+
 def cover_art(article):
     # Separate bits of the same stable hash choose the layout and palette.
     # Editing prose changes the lettering without reshuffling the card.
