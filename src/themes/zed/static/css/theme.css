@@ -52,6 +52,13 @@ h1:first-child, h2:first-child { margin-top: 0; }
   display: flex; flex-direction: column; }
 .wrapper > section { flex: 0 0 auto; }
 
+/* Above the paper but behind text, links, cards and the sticky header. */
+.cursor-trail {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1;
+  pointer-events: none; color: color-mix(in srgb, var(--accent) 68%, var(--text));
+  opacity: .23;
+}
+
 .container {
   width: 100%;
   max-width: var(--wide-width);
