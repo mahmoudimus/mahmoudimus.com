@@ -39,23 +39,32 @@
   }
 
   // PURE: scroll geometry -> animation targets.
-  //   s = { footerTop, vh, dpr, maxW, m, sizeScale? }
+  //   s = { footerTop, vh, dpr, maxW, m, sizeScale?, linksHeight?, travel? }
   //     footerTop = footer.getBoundingClientRect().top   (CSS px)
-  //     vh = innerHeight, dpr = devicePixelRatio, maxW = min(1728, innerWidth)
+  //     vh = innerHeight, dpr = devicePixelRatio, maxW = rendered canvas width
   //     m  = how many times the region has looped (0 on the first pass)
   //     sizeScale = width-fit factor for the current text (1 = the default wordmark)
   // Returns device-pixel targets: fontSize (px), yTarget (baseline), clearHeight, r, p.
   function computeTargets(s) {
     var vh = s.vh, dpr = s.dpr, maxW = s.maxW, m = s.m;
     var sizeScale = s.sizeScale == null ? 1 : s.sizeScale;
-    var f = s.footerTop - vh;
-    var p = -((f - m * vh) / vh);
+    var travel = s.travel || vh; // 200vh minus the visible viewport on mobile
+    var space = Math.max(0, vh - (s.linksHeight || 0));
+    var p = 1 + m - s.footerTop / travel;
     var t = (maxW / 6.35) * dpr * sizeScale;
-    if (m > 0) t -= t * Math.sin(p - 2.2) - 0.1 * t; // pulse the zoom across loops
+    // Keep even the longest messages legible at the narrow end of the tunnel.
+    if (m > 0) t *= 1 - 0.5 * Math.sin(p - 2.2);
     var r = t - t / 3.6;
-    var o = vh * dpr + r - p * vh * dpr + m * vh * dpr;
-    var yTarget = m > 0 ? o + vh * dpr : o;
-    return { fontSize: t, yTarget: yTarget, clearHeight: o, r: r, p: p };
+    // The first pass starts when the links have entered the viewport. Later
+    // passes start with them pinned. Let the eased trail run into the
+    // gradient so the last outline fades behind the bar before wrapping.
+    var start = m > 0 ? 0 : space;
+    var progress = Math.max(0, (start - s.footerTop) / (start + travel));
+    var overlap = Math.min(0.18 * vh, 0.65 * (vh - space));
+    var top = (vh - progress * (space + overlap)) * dpr;
+    var yTarget = top + r;
+    // Clear above the leading edge on entry, then draw over the existing trail.
+    return { fontSize: t, yTarget: yTarget, clearHeight: m > 0 ? r : yTarget, r: r, p: p };
   }
 
   if (typeof module !== "undefined" && module.exports) {
@@ -66,6 +75,7 @@
   var footer = document.querySelector(".site-footer.endless");
   var canvas = footer && footer.querySelector(".ef-canvas");
   if (!footer || !canvas || !canvas.getContext) return;
+  var links = footer.querySelector(".ef-links");
   var ctx = canvas.getContext("2d");
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -87,10 +97,10 @@
   }
 
   function resize() {
-    maxW = Math.min(1728, window.innerWidth);
     vh = window.innerHeight;
     dpr = window.devicePixelRatio || 1;
     var rect = canvas.getBoundingClientRect();
+    maxW = rect.width;
     var w = Math.round(rect.width * dpr);
     var hgt = Math.round(rect.height * dpr);
     // only resize on a real change (>120px tolerance avoids mobile URL-bar thrash)
@@ -100,14 +110,19 @@
     readStyle();
   }
 
-  // width-fit factor so a longer egg shrinks to roughly the default wordmark's width
-  // (and never grows a short one past it). Measured at any size — the ratio is linear.
+  // Match the individual glyph advances used by drawLine (no pair kerning).
+  function lineWidth(text, spacing) {
+    var width = spacing * (text.length - 1);
+    for (var i = 0; i < text.length; i++) width += ctx.measureText(text.charAt(i)).width;
+    return width;
+  }
+
+  // Optical sizing changes glyph proportions on phones. Measure at the
+  // actual canvas size and leave a small gutter before applying loop zoom.
   function fitScale(text) {
-    if (text === TEXT) return 1;
-    ctx.font = "700 100px " + fam;
-    var defW = ctx.measureText(TEXT).width || 1;
-    var curW = ctx.measureText(text).width || 1;
-    return curW > defW ? defW / curW : 1;
+    var size = maxW / 6.35 * dpr;
+    ctx.font = "700 " + size + "px " + fam;
+    return Math.min(1, 0.96 * canvas.width / lineWidth(text, -size / 20));
   }
 
   // pick the current wordmark + fit for the loop count, refreshing module state
@@ -134,12 +149,11 @@
   function render() {
     ctx.font = "700 " + b + "px " + fam;
     var ls = -b / 20; // tight letter-spacing, proportional to size
-    var width = ctx.measureText(curText).width;
-    var total = width + ls * (curText.length - 1);
+    var total = lineWidth(curText, ls);
     ctx.strokeStyle = stroke;
     ctx.fillStyle = "#000"; // colour irrelevant under destination-out
-    ctx.lineWidth = Math.max(1, 2.5 * dpr);
-    drawLine(curText, canvas.width / 2 - total / 2 + ls / 2, v, ls);
+    ctx.lineWidth = Math.min(2.5, Math.max(1, maxW / 480)) * dpr;
+    drawLine(curText, (canvas.width - total) / 2, v, ls);
     canvas.dataset.ef = JSON.stringify({ m: m, b: Math.round(b), v: Math.round(v), t: curText });
   }
 
@@ -157,14 +171,17 @@
       m = 0;
     }
     refreshText();
-    var tg = computeTargets({ footerTop: rect.top, vh: vh, dpr: dpr, maxW: maxW, m: m, sizeScale: curScale });
+    var tg = computeTargets({
+      footerTop: rect.top, vh: vh, dpr: dpr, maxW: maxW, m: m, sizeScale: curScale,
+      linksHeight: links ? links.offsetHeight : 0, travel: rect.bottom - rect.top - vh
+    });
     jY = tg.yTarget; kB = tg.fontSize; clearH = tg.clearHeight; rOff = tg.r;
     if (wrapped) { v = jY; b = kB; }
   }
 
   function loop() {
-    v += (jY - v) * 0.1;
-    b += (kB - b) * 0.1;
+    v += (jY - v) * 0.2;
+    b += (kB - b) * 0.2;
     render();
     raf = window.requestAnimationFrame(loop);
   }

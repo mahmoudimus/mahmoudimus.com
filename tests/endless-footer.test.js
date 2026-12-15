@@ -31,11 +31,37 @@ check("baseline y rises (decreases) as you scroll down (footerTop decreases)", (
   }
 });
 
+check("the name rises from below the links to the pinned bar over the whole first pass", () => {
+  for (const [vh, linksHeight, dpr] of [[800, 250, 1], [844, 327, 3]]) {
+    const at = footerTop => {
+      const t = computeTargets({ ...base, vh, linksHeight, dpr, footerTop });
+      return (t.yTarget - t.r) / dpr;
+    };
+    assert.ok(Math.abs(at(vh - linksHeight) - vh) < 1e-6);
+    assert.ok(at(0) > linksHeight && at(0) < vh);
+    assert.ok(at(-vh) > 0 && at(-vh) < linksHeight);
+  }
+});
+
+check("each zoom pass crosses the visible canvas without erasing the previous trail", () => {
+  for (let m = 1; m <= 18; m++) {
+    for (const fraction of [0, 0.5, 1]) {
+      const t = computeTargets({ ...base, m, linksHeight: 300, footerTop: -900 * fraction });
+      const top = (t.yTarget - t.r) / base.dpr;
+      if (fraction === 0) assert.ok(Math.abs(top - base.vh) < 1e-6);
+      if (fraction === 0.5) assert.ok(top > 300 && top < base.vh);
+      if (fraction === 1) assert.ok(top > 0 && top < 300);
+      assert.ok(t.clearHeight - t.r <= 0);
+      assert.ok(t.fontSize >= base.maxW / 6.35 * base.dpr / 2);
+    }
+  }
+});
+
 check("the cleared slice is a partial top region (so the rest stays as trail)", () => {
   // we clear only clearHeight - r each frame; it must be a strict sub-region
   // of the full canvas height (never the whole thing), leaving previous frames as trail.
   const t = computeTargets({ ...base, footerTop: 120 });
-  const slice = t.clearHeight - t.r;            // == vh*dpr*(1 - p + m)
+  const slice = t.clearHeight - t.r;
   const canvasH = base.vh * base.dpr;
   assert.ok(Number.isFinite(slice), "slice is finite");
   assert.ok(slice < canvasH + 1e-9, "cleared slice never exceeds the canvas height");
@@ -81,7 +107,7 @@ function mountFooter(reduced = false) {
     getBoundingClientRect: () => ({ width: base.maxW, height: base.vh }),
   };
   const footer = {
-    querySelector: () => canvas,
+    querySelector: selector => selector === ".ef-links" ? { offsetHeight: 250 } : canvas,
     getBoundingClientRect: () => ({ top, bottom: top + 2 * base.vh }),
   };
   const motion = {
