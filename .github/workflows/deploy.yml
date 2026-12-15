@@ -10,6 +10,8 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
@@ -28,9 +30,19 @@ jobs:
       - name: Build Pelican content
         run: |
           source venv/bin/activate
-          env SITEURL="http://mahmoudimus.com" python src/cli.py \
+          env SAVE_BLOG_COVERS=1 SITEURL="http://mahmoudimus.com" python src/cli.py \
             --output published \
             --delete-output-directory
+
+      - name: Save new blog cover assignments
+        run: |
+          git add -u -- src/content/blog
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "content(blog): pin new cover assignments"
+            git push origin HEAD:main
+          fi
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@209f2a4450bb4b277e1dedaff40ad2fd8d4d0a4c # v4.3.0

@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 from html.parser import HTMLParser
+from pathlib import Path
 
 from . import seedint
 
@@ -69,9 +70,57 @@ def _terms(title, content):
     return [spelling[k] for k in sorted(counts, key=score, reverse=True)[:16]]
 
 
+# Publication order. Each frontmatter value pins both choices.
+_ROTATION = {
+    "echo-blue": ("echo", _PALETTES[0]),
+    "orbits-green": ("orbits", _PALETTES[1]),
+    "current-peach": ("current", _PALETTES[2]),
+}
+
+
+def _save_cover(source, choice):
+    path = Path(source)
+    data = path.read_bytes()
+    newline = b"\r\n" if b"\r\n" in data else b"\n"
+    if path.suffix == ".rst":
+        end = data.index(newline * 2)
+        field = ":cover: "
+    else:
+        if not data.startswith(b"+++" + newline):
+            raise ValueError(f"Missing frontmatter in {path}")
+        end = data.index(newline + b"+++")
+        field = "Cover: "
+    path.write_bytes(data[:end] + newline + (field + choice).encode() + data[end:])
+
+
+def assign_covers(articles, *, persist):
+    """Pelican supplies published posts newest first. Anchor on the newest pin."""
+    cycle = tuple(_ROTATION)
+    pins = {i: a.cover for i, a in enumerate(articles) if hasattr(a, "cover")}
+    for i, name in pins.items():
+        if name not in cycle:
+            raise ValueError(f"Invalid Cover {name!r} in {articles[i].source_path}")
+    # Advance from the newest pin for batches, then work backwards for gaps.
+    first = next(iter(pins), 0)
+    offset = first + cycle.index(pins.get(first, cycle[0]))
+    for i, article in enumerate(articles):
+        if i in pins:
+            offset = i + cycle.index(pins[i])
+            continue
+        choice = cycle[(offset - i) % len(cycle)]
+        if i > first and choice == pins.get(i + 1):
+            # A backfill between two pins can use the third design.
+            choice = next(c for c in cycle if c not in (articles[i-1].cover, choice))
+        article.cover = choice
+        if persist:
+            _save_cover(article.source_path, article.cover)
+
+
 def featured_covers(articles):
     """Keep the newest occurrence of each choice and fill gaps on repeats."""
     cards = [cover_art(article) for article in articles[:3]]
+    if any(hasattr(article, "cover") for article in articles[:3]):
+        return cards
     for field, options in (("style", _STYLES), ("palette", _PALETTES)):
         # Reserve later cards' unique choices before assigning replacements.
         preferred = {card[field] for card in cards}
@@ -88,12 +137,15 @@ def cover_art(article):
     # Separate bits of the same stable hash choose the layout and palette.
     # Editing prose changes the lettering without reshuffling the card.
     seed = seedint("cover:" + (article.slug or article.title))
+    style, palette = _ROTATION.get(getattr(article, "cover", None),
+                                   (_STYLES[seed % len(_STYLES)],
+                                    _PALETTES[(seed >> 24) % len(_PALETTES)]))
     terms = _terms(article.title, article.content or "")
     rest = terms[1:] or terms
     ribbon = " / ".join(rest) + " / "
     return {
-        "style": _STYLES[seed % len(_STYLES)],
-        "palette": _PALETTES[(seed >> 24) % len(_PALETTES)],
+        "style": style,
+        "palette": palette,
         "key": terms[0],
         "caption": " + ".join(rest[:4]).upper(),
         "ribbon": ribbon * (1 + 240 // len(ribbon)),

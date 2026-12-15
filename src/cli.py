@@ -14,7 +14,7 @@ import pelican
 import pelican.settings
 
 import jinja_filters
-from jinja_filters.covers import cover_art, featured_covers
+from jinja_filters.covers import assign_covers, cover_art, featured_covers
 
 logger = pelican.logger
 cwd = pathlib.Path(__file__).parent
@@ -355,6 +355,12 @@ def autoreload(
 class PelicanInstance:
     instance: pelican.Pelican
     settings: PelicanSettings
+
+
+@pelican.signals.article_generator_finalized.connect
+def assign_blog_covers(generator):
+    if generator.settings["ARTICLE_PATHS"] == ["blog"]:
+        assign_covers(generator.articles, persist=os.getenv("SAVE_BLOG_COVERS") == "1")
 
 
 def main(argv=None):

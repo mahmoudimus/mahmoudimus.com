@@ -7,6 +7,7 @@ Tags: reverse engineering, ida pro, hex-rays, d810, microcode, malware, deobfusc
 Classification: blog
 Toc: true
 Excerpt: A case study in recovering a Rhadamanthys loader function hidden behind computed jumps, a register-resident binary-search-tree dispatcher, and function tails Hex-Rays removed before d810 could see them.
+Cover: current-peach
 +++
 
 I started with a function that IDA knew was large and Hex-Rays could barely decompile.

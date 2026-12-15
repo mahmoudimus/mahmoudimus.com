@@ -5,6 +5,7 @@ A Pythonic ``n``-wise Iterator for Any Iterable
 :tags: programming, python
 :classification: blog
 :excerpt: Extending python's `itertools`_ module
+:cover: echo-blue
 
 Over the weekend, I was working on upgrading `python-ngrams`_ because I
 had discovered a bug where the tokenization was incorrect. I was reading

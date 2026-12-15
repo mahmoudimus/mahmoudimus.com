@@ -5,6 +5,7 @@ Developing a ``nose`` Test Plugin to Time Python Tests
 :tags: python
 :classification: blog
 :excerpt: Writing a simple nose test plugin that times python tests, based of XUnit.
+:cover: echo-blue
 
 `Nose`_ is a fantastic testing framework. What surprises me though, is
 that there's no out of the box plugin to time tests to see which tests

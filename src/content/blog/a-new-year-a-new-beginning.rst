@@ -5,6 +5,7 @@ A New Year -- a New Beginning
 :tags: reflections
 :classification: blog
 :excerpt: On the transition from Maker to Manager
+:cover: orbits-green
 
 As we say goodbye to 2012 and welcome 2013, I'd like to reflect on the
 opportunities ahead, but first, I want to say a few words about last

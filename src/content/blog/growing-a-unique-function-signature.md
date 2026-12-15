@@ -7,6 +7,7 @@ Classification: blog
 Math: true
 Viz: true
 Excerpt: One function took 462 seconds to fingerprint. Here is the algorithm that turned that into a couple of seconds, and why it is really an old string-matching idea run backwards.
+Cover: echo-blue
 +++
 
 A byte signature is how a reverse engineer says "this function, the one I named and annotated last week, is the same code over here in the new build." You pick a sequence of bytes from the function, wildcard out the parts that move between compiles (relative call targets, absolute addresses), and you are left with a pattern like `48 8B ?? ?? E8 ?? ?? ?? ?? 85 C0` that you can search for. If that pattern matches exactly one place in the database, it is a name you can carry across rebuilds.

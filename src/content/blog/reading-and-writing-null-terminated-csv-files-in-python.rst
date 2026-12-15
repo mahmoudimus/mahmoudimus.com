@@ -5,6 +5,7 @@ Reading and Writing Null-Terminated CSV Files in Python
 :tags: linux, programming, python
 :classification: blog
 :excerpt: Extending Python's `CSV module`_
+:cover: orbits-green
 
 I've recently had to do some work that required sorting a very large CSV
 file, containing fields with embedded newlines, quickly. As it turns

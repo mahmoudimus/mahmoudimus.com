@@ -65,7 +65,7 @@ else
 endif
 
 publish:
-	SITEURL=https://mahmoudimus.com $(BUILD) -o $(OUTPUTDIR) $(PELICANOPTS)
+	SAVE_BLOG_COVERS=1 SITEURL=https://mahmoudimus.com $(BUILD) -o $(OUTPUTDIR) $(PELICANOPTS)
 
 
 .PHONY: html help clean regenerate serve serve-global devserver stopserver publish

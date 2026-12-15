@@ -5,6 +5,7 @@ Author: Mahmoud
 Tags: reverse engineering, cython, ida pro, performance, profiling
 Classification: blog
 Excerpt: You Cythonized the hot loop and it got faster. Now the hard question: is it optimal, and how would you even tell?
+Cover: current-peach
 +++
 
 A while back I [wrote about using Cython to speed up IDA Pro plugins](/blog/2025/08/ida-pro-and-cython-super-charging-the-work-horse-of-reverse-engineering/): you keep the Python plugin ecosystem, you cross the Python/C boundary once, and you let the heavy loop run as C. The running example was `ida-sigmaker`, my signature-maker plugin, which got optional SIMD speedups in v1.6.0.

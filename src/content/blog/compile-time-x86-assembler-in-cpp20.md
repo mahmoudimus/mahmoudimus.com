@@ -5,6 +5,7 @@ Author: Mahmoud
 Tags: c++, assembly, x86, constexpr, cpp20, reverse engineering
 Classification: blog
 Excerpt: Using C++20 concepts and constexpr to encode x86 instructions at compile time
+Cover: orbits-green
 +++
 
 When you write shellcode by hand, you typically end up with something like this:

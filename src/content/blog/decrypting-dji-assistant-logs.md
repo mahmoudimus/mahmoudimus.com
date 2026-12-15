@@ -6,6 +6,7 @@ Author: Mahmoud
 Tags: reverse engineering, dji, drones, macos, aes, cryptography, ida pro
 Classification: blog
 Excerpt: A DJI FPV firmware update kept failing with an opaque 5-0-4 error. Reverse-engineering DJI Assistant 2's encrypted logs turned it into a concrete answer: an FTP login failure caused by a marginal USB-C cable.
+Cover: echo-blue
 +++
 
 *Content warning: liberal amounts of x86 assembly, Qt, and one very stubbornly null-terminated encryption key.*

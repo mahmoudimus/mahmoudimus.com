@@ -7,6 +7,7 @@ Author: Mahmoud
 Tags: ios, debugging, python, macos, systems, codex
 Classification: blog
 Excerpt: Hundreds of restored apps were waiting, while new App Store downloads worked. Following the installation logs revealed occupied scheduler slots and a restore operation that survived its app's deletion. Then the log reader ate 42 GB of memory, and the migration acquired an upstream C patch.
+Cover: echo-blue
 +++
 
 I spent much of October 21 debugging an iPhone migration. The useful discovery was that an app's restore operation could survive the deletion of its visible placeholder. You could have no app to open or delete in Settings, yet still have an operation preventing its download.

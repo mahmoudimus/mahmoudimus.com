@@ -4,6 +4,7 @@ Date: 2022-11-16 11:50
 Tags: leadership, entrepreneurship, very-good-security, vgs
 Classification: blog
 Excerpt: Reflections on founding VGS, the challenges of leadership, and the transition to new hands after seven years at the helm.
+Cover: current-peach
 +++
 
 Sensitive data is valuable, but possessing it is risky and costly. This was the understanding [Marshall Jones](https://www.linkedin.com/in/marshalljones2/) and I had when we started [VGS](https://verygoodsecurity.com) (Very Good Security) almost eight years ago. Storing sensitive data, by accepting customer credit card numbers for instance, enables businesses to charge their customers for the services or goods they provide them. But in order for businesses to be allowed to hold on to a customer’s credit card info, they must first pass steep regulatory hurdles. Even then, the risks and penalties of a data breach are ever-present.

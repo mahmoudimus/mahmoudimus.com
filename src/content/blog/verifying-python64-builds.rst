@@ -5,6 +5,7 @@ Verifying Python64 builds
 :tags: linux, programming, python
 :classification: blog
 :excerpt: Verifying if python was built correctly on 64bit machines that have a 32bit default
+:cover: orbits-green
 
 At work, I'm migrating over `python`_ to our 64bit machines and one
 thing that I've noticed was that there really was no standard python

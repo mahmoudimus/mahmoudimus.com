@@ -5,6 +5,7 @@ Arbitrary Stack Trace in Python
 :tags: programming, python
 :classification: blog
 :excerpt: How to take an arbitrary stack trace in Python
+:cover: current-peach
 
 I had a need to trace a function's call stack to identify call chain
 paths in some difficult-to-follow Python code that was laced with lots

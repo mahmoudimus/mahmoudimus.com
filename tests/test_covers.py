@@ -2,12 +2,14 @@ import re
 import unittest
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
 from jinja2 import Environment, FileSystemLoader
 
 from src.jinja_filters.covers import cover_art, featured_covers
+from src.jinja_filters import covers
 
 
 def post(slug, title="An example", content="<p>Example text</p>"):
@@ -15,6 +17,40 @@ def post(slug, title="An example", content="<p>Example text</p>"):
 
 
 class CoverTests(unittest.TestCase):
+    def test_publish_rotation_and_backfill(self):
+        with TemporaryDirectory() as directory:
+            def article(name, suffix=".md"):
+                item = post(name)
+                item.source_path = Path(directory) / (name + suffix)
+                item.source_path.write_text(
+                    "Title\n#####\n:date: 2026-01-01\n\nBody\n" if suffix == ".rst"
+                    else "+++\nDate: 2026-01-01\n+++\nBody\n"
+                )
+                return item
+
+            older = article("older", ".rst")
+            dji = article("decrypting-dji-assistant-logs")
+            dji.cover = "echo-blue"
+            newest = article("next")
+            row = [newest, dji, older]
+            covers.assign_covers(row, persist=False)
+            self.assertEqual(newest.cover, "orbits-green")
+            self.assertNotIn("Cover:", newest.source_path.read_text())
+            newest = article("next")
+            older = article("older", ".rst")
+            row = [newest, dji, older]
+            covers.assign_covers(row, persist=True)
+            self.assertIn("Cover: orbits-green\n+++", newest.source_path.read_text())
+            self.assertIn(":cover: current-peach\n\nBody", older.source_path.read_text())
+            saved = newest.source_path.read_bytes()
+            row.insert(1, article("backdated"))
+            row.insert(0, article("later"))
+            covers.assign_covers(row, persist=True)
+            self.assertEqual(row[0].cover, "current-peach")
+            self.assertEqual(newest.source_path.read_bytes(), saved)
+            self.assertEqual([card["style"] for card in featured_covers(row)],
+                             ["current", "orbits", "current"])
+
     def test_featured_cards_resolve_collisions_without_displacing_unique_choices(self):
         root = Path(__file__).resolve().parents[1] / "src/themes/zed/templates"
         env = Environment(loader=FileSystemLoader(root))

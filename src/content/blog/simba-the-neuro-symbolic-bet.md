@@ -6,6 +6,7 @@ Author: Mahmoud
 Tags: memory, neuro-symbolic, datalog, souffle, z3, clingo, agents, evaluation
 Classification: blog
 Excerpt: I bet that fact schemas, first-order logic, Datalog and solvers would beat plain store-and-retrieve on the hard questions. Mostly they didn't, and the failures were consistent enough to explain why. Part 2 of 3, a record of measured negatives and the one place symbolic methods earned their keep.
+Cover: current-peach
 +++
 
 > **The one-line version:** I expected a structured, symbolic memory to beat store-raw[^storeraw] on

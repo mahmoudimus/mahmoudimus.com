@@ -7,6 +7,7 @@ Author: Mahmoud
 Tags: git, monorepo, copybara, git-subrepo
 Classification: blog
 Excerpt: I kept a fork of git-subrepo alive for four years. This month I brought it up to date, fixed the bugs I found, and then recommended Copybara in its README. Here is why.
+Cover: orbits-green
 +++
 
 # Retiring my git-subrepo fork for Copybara

@@ -5,6 +5,7 @@ Author: Mahmoud
 Tags: reverse engineering, cython, ida pro
 Classification: blog
 Excerpt: Cython and IDA Python for super fast reversing tools
+Cover: echo-blue
 +++
 
 Python is an incredibly powerful language. It powers AI research, backend servers and, crucially for security researchers, the scripting interfaces of the big three disassemblers: `IDA Pro`, `Ghidra` and `Binary Ninja`. Because it is easy to read and write, Python has become the de facto lingua franca of malware analysis and reverse engineering.
