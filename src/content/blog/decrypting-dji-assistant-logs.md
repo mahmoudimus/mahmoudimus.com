@@ -1,15 +1,12 @@
 +++
 Title: A drone that wouldn't update, and the DJI logs that wouldn't talk
 Slug: decrypting-dji-assistant-logs
-Date: 2026-07-13
-Status: draft
+Date: 2026-12-15
 Author: Mahmoud
 Tags: reverse engineering, dji, drones, macos, aes, cryptography, ida pro
 Classification: blog
 Excerpt: A DJI FPV firmware update kept failing with an opaque 5-0-4 error. Reverse-engineering DJI Assistant 2's encrypted logs turned it into a concrete answer: an FTP login failure caused by a marginal USB-C cable.
 +++
-
-# A drone that wouldn't update, and the DJI logs that wouldn't talk
 
 *Content warning: liberal amounts of x86 assembly, Qt, and one very stubbornly null-terminated encryption key.*
 
@@ -44,7 +41,7 @@ Malformed vtable. Super class 'IOEthernetController' has 400 entries
 vs subclass 'HoRNDIS' with 394 entries
 ```
 
-A C++ ABI mismatch caused it: Apple added six virtual methods to `IOEthernetController`, so a kext compiled in 2018 against the old vtable could not link into the new kernel. A community fork rebuilt against a current SDK fixed that. The drone appeared on the bus as `en7 -> 192.168.42.3`, received a DHCP lease from `192.168.42.2`, and answered pings and FTP connections with `220 Hello!`. The link was solid.
+A C++ ABI mismatch caused it: Apple added six virtual methods to `IOEthernetController`, so a kext compiled in 2018 against the old vtable could not link into the new kernel. A community fork rebuilt against a current SDK fixed that. My Mac got a DHCP lease on `en7` (`192.168.42.3`) from the drone at `192.168.42.2`. The drone answered pings. Its FTP server said `220 Hello!`.
 
 And still: `Transfer failed. (5-0-4)`.
 
@@ -242,6 +239,6 @@ For anyone who lands here trying to read their own DJI Assistant 2 logs:
 | Key obfuscation | `key[i] = ROR8(buf[i], i&7) ^ xorTable[i%17]` in `push_log_stream` |
 | `xorTable` | `1f f6 b8 ca 50 3b 47 ad 8d 04 d8 68 6d cb 13 a0 00` |
 
-The full decryptor is a single self-contained Python file (`decode-djilog.py`). It leans on `openssl` for the AES so it has no dependencies, and it'll happily chew through the timestamped `.log` files in any DJI Assistant log export.
+You can [download the full decryptor](/media/files/decode-djilog.py). It uses Python 3 and the `openssl` command. I ran it on the timestamped `.log` files from my DJI Assistant 2 export.
 
 If this saves someone from staring at unreadable ciphertext while a drone refuses to update, it was worth writing down. Time to update the batteries.
