@@ -1,7 +1,7 @@
 +++
 Title: Deobfuscating Rhadamanthys: Teaching Hex-Rays to Recover a Function It Could Not See
 Slug: deobfuscating-rhadamanthys
-Date: 2026-07-15
+Date: 2026-12-14
 Author: Mahmoud
 Tags: reverse engineering, ida pro, hex-rays, d810, microcode, malware, deobfuscation
 Classification: blog
