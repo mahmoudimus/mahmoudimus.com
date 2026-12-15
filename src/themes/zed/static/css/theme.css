@@ -387,6 +387,11 @@ h1:first-child, h2:first-child { margin-top: 0; }
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
 }
+@media (prefers-reduced-motion: reduce) {
+  .site-footer.endless { height: auto; background: var(--accent); }
+  .ef-backdrop, .ef-canvas { display: none; }
+  .ef-links { position: static; padding: 0; background: none; }
+}
 .site-footer .noise {
   position: absolute; inset: 0; pointer-events: none;
   background: url("../noise.webp") repeat; background-size: 180px;

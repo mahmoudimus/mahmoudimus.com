@@ -1,7 +1,8 @@
-/* Unit test for the endless footer's pure scroll->target math and the egg text picker.
-   No DOM, no real rAF. Run: node tests/endless-footer.test.js */
+/* Footer math and scroll behavior. Run: node tests/endless-footer.test.js */
 "use strict";
 const assert = require("node:assert");
+const fs = require("node:fs");
+const vm = require("node:vm");
 const { computeTargets, textForLoop, TEXT, EGGS } = require("../src/themes/zed/static/js/endless-footer.js");
 
 let passed = 0;
@@ -65,6 +66,89 @@ check("looping (m>0) shifts targets by whole viewports and stays finite", () => 
   const p1 = computeTargets({ ...base, footerTop: top, m: 1 });
   assert.ok(Number.isFinite(p1.fontSize) && p1.fontSize > 0, "looped font size finite & positive");
   assert.ok(p1.yTarget !== p0.yTarget, "looped baseline differs from first pass");
+});
+
+// Exercise the browser entry point with a 200vh footer and one frame per scroll.
+function mountFooter(reduced = false) {
+  let top = base.vh, frame, jumps = 0;
+  const handlers = {};
+  const ctx = {
+    measureText: text => ({ width: text.length * 10 }),
+    clearRect() {}, strokeText() {}, fillText() {},
+  };
+  const canvas = {
+    dataset: {}, getContext: () => ctx,
+    getBoundingClientRect: () => ({ width: base.maxW, height: base.vh }),
+  };
+  const footer = {
+    querySelector: () => canvas,
+    getBoundingClientRect: () => ({ top, bottom: top + 2 * base.vh }),
+  };
+  const motion = {
+    matches: reduced,
+    addEventListener: (name, fn) => { handlers[name] = fn; },
+  };
+  const window = {
+    innerHeight: base.vh, innerWidth: base.maxW,
+    matchMedia: () => motion,
+    addEventListener: (name, fn) => { handlers[name] = fn; },
+    removeEventListener: name => { delete handlers[name]; },
+    requestAnimationFrame: fn => { frame = fn; },
+    cancelAnimationFrame: () => { frame = null; },
+    scrollTo: () => { jumps++; top = 0.4; }, // rounded scroll position
+  };
+  const source = fs.readFileSync(require.resolve("../src/themes/zed/static/js/endless-footer.js"), "utf8");
+  vm.runInNewContext(source, { window, document: { querySelector: () => footer }, getComputedStyle: () => ({}) });
+  return {
+    scroll(y) {
+      top = y;
+      handlers.scroll?.();
+      frame?.();
+      return canvas.dataset.ef && JSON.parse(canvas.dataset.ef);
+    },
+    jumps: () => jumps,
+    reduce(value) {
+      motion.matches = value;
+      handlers.change?.();
+    },
+  };
+}
+
+check("a fast jump back to the article resets the egg", () => {
+  const page = mountFooter();
+  page.scroll(-base.vh);
+  assert.strictEqual(page.scroll(-base.vh).m, 2);
+  page.scroll(-400);
+  const back = page.scroll(base.vh);
+  assert.strictEqual(back.m, 0);
+  assert.strictEqual(back.t, TEXT);
+});
+
+check("a small reversal while pinned preserves the egg until the footer unpins", () => {
+  const page = mountFooter();
+  page.scroll(-base.vh);
+  page.scroll(-base.vh);
+  page.scroll(-200);
+  assert.strictEqual(page.scroll(-199).t, EGGS[0].text);
+  assert.strictEqual(page.scroll(0.4).m, 2);
+  assert.strictEqual(page.scroll(2).m, 0);
+});
+
+check("reduced motion reaches the bottom without a scroll jump", () => {
+  const page = mountFooter(true);
+  page.scroll(-base.vh);
+  assert.strictEqual(page.jumps(), 0);
+});
+
+check("changing motion preferences stops and resumes looping", () => {
+  const page = mountFooter();
+  page.reduce(true);
+  page.scroll(-base.vh);
+  assert.strictEqual(page.jumps(), 0);
+  page.scroll(100);
+  page.reduce(false);
+  page.scroll(-base.vh);
+  assert.strictEqual(page.jumps(), 1);
 });
 
 console.log(`\n${passed} checks passed.`);

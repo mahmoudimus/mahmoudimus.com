@@ -67,12 +67,12 @@
   var canvas = footer && footer.querySelector(".ef-canvas");
   if (!footer || !canvas || !canvas.getContext) return;
   var ctx = canvas.getContext("2d");
-  var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // live geometry
   var dpr = 1, maxW = 1728, vh = window.innerHeight;
   // looping + easing state
-  var m = 0, prevF = 0, h = 0;
+  var m = 0;
   var v = 0, b = 0;            // eased baseline-y and font-size (device px)
   var jY = 0, kB = 0;          // their easing targets
   var clearH = 0, rOff = 0;    // the partial-clear height pieces
@@ -144,28 +144,22 @@
   }
 
   function onScroll() {
+    if (reduce && reduce.matches) return;
     var rect = footer.getBoundingClientRect();
-    var prev = prevF;
-    var f = rect.top - vh;
-    prevF = f;
-    refreshText();
-    var tg = computeTargets({ footerTop: rect.top, vh: vh, dpr: dpr, maxW: maxW, m: m, sizeScale: curScale });
-    jY = tg.yTarget; kB = tg.fontSize; clearH = tg.clearHeight; rOff = tg.r;
-    h = f - prev;
-    if (rect.bottom < vh + 1) {
+    var wrapped = rect.bottom < vh + 1;
+    if (wrapped) {
       // bottomed out — loop endlessly: jump scroll back to the region top and snap.
       m += 1;
       window.scrollTo(0, footer.offsetTop);
-      refreshText();
-      var tg2 = computeTargets({ footerTop: footer.getBoundingClientRect().top, vh: vh, dpr: dpr, maxW: maxW, m: m, sizeScale: curScale });
-      v = tg2.yTarget; b = tg2.fontSize; jY = tg2.yTarget; kB = tg2.fontSize;
-      clearH = tg2.clearHeight; rOff = tg2.r;
-    } else if (h > 0 && h < 0.5 * vh) {
-      m = 0; // scrolled back up near the top — reset the loop counter (and the wordmark)
-      refreshText();
-      var tg0 = computeTargets({ footerTop: rect.top, vh: vh, dpr: dpr, maxW: maxW, m: m, sizeScale: curScale });
-      jY = tg0.yTarget; kB = tg0.fontSize; clearH = tg0.clearHeight; rOff = tg0.r;
+      rect = footer.getBoundingClientRect();
+    } else if (rect.top > 1) {
+      // Reset only when content reappears. Allow rounding at the loop landing.
+      m = 0;
     }
+    refreshText();
+    var tg = computeTargets({ footerTop: rect.top, vh: vh, dpr: dpr, maxW: maxW, m: m, sizeScale: curScale });
+    jY = tg.yTarget; kB = tg.fontSize; clearH = tg.clearHeight; rOff = tg.r;
+    if (wrapped) { v = jY; b = kB; }
   }
 
   function loop() {
@@ -175,11 +169,23 @@
     raf = window.requestAnimationFrame(loop);
   }
 
-  resize();
-  onScroll();
-  v = jY; b = kB; // start snapped to target (no ease-in from zero)
-  window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", function () { resize(); onScroll(); }, { passive: true });
-  if (reduce) { render(); }
-  else { raf = window.requestAnimationFrame(loop); }
+  function onResize() { resize(); onScroll(); }
+
+  function updateMotion() {
+    if (reduce && reduce.matches) {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      window.cancelAnimationFrame(raf);
+      m = 0;
+      return;
+    }
+    onResize();
+    v = jY; b = kB; // start snapped to target (no ease-in from zero)
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+    raf = window.requestAnimationFrame(loop);
+  }
+
+  if (reduce && reduce.addEventListener) reduce.addEventListener("change", updateMotion);
+  updateMotion();
 })();
