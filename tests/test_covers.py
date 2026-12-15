@@ -1,0 +1,55 @@
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from xml.etree import ElementTree
+
+from jinja2 import Environment, FileSystemLoader
+
+from src.jinja_filters.covers import cover_art
+
+
+def post(slug, title="An example", content="<p>Example text</p>"):
+    return SimpleNamespace(slug=slug, title=title, content=content)
+
+
+class CoverTests(unittest.TestCase):
+    def test_choice_is_per_slug_and_independent_of_edits(self):
+        def choice(article):
+            art = cover_art(article)
+            return art["style"], art["palette"]
+
+        choices = set()
+        for i in range(100):
+            slug = f"entry-{i}"
+            original = choice(post(slug))
+            self.assertEqual(original, choice(post(slug, "New title", "<p>Rewrite</p>")))
+            choices.add(original)
+        self.assertEqual(len(choices), 9)
+
+    def test_terms_use_prose_and_title_but_ignore_code_listings(self):
+        content = ("<pre>noise " + "noise " * 50 + "</pre><script>noise</script>"
+                   "<p>The <code>Hex-Rays</code> function and the function.</p>")
+        art = cover_art(post("sample", "Teaching Hex-Rays", content))
+        self.assertEqual(art["key"], "Hex-Rays")
+        self.assertEqual(art["caption"], "FUNCTION")
+
+    def test_sparse_post(self):
+        self.assertEqual(cover_art(post("a", "Orbit", ""))["key"], "Orbit")
+        self.assertEqual(cover_art(post("b", "?!", ""))["key"], "Notes")
+
+    def test_svg_templates_render_and_reference_local_paths(self):
+        root = Path(__file__).resolve().parents[1] / "src/themes/zed/templates"
+        env = Environment(loader=FileSystemLoader(root))
+        env.filters["cover_art"] = cover_art
+        render = env.get_template("_cover.html").module.cover
+        styles = set()
+        for i in range(20):
+            article = post(f"entry-{i}", "O'Brien", "<p>O'Brien &amp; friends</p>")
+            svg = ElementTree.fromstring(render(article))
+            styles.add(svg.get("data-style"))
+            paths = {path.get("id") for path in svg.iter("path")}
+            for label in svg.iter("textPath"):
+                self.assertIn(label.get("href")[1:], paths)
+                self.assertTrue(label.text)
+            self.assertIn("O'Brien", "".join(svg.itertext()))
+        self.assertEqual(styles, {"echo", "orbits", "current"})

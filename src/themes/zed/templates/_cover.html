@@ -1,0 +1,54 @@
+{% macro cover(article) -%}
+  {% set art = article | cover_art %}
+  {% set bg, fg, ink = art.palette %}
+  {% set key = art.key | e %}
+  <svg class="cover" data-style="{{ art.style }}" viewBox="0 0 800 450"
+       aria-hidden="true" focusable="false" font-family="bricolage, sans-serif">
+    <rect width="800" height="450" fill="{{ bg }}"/>
+    {% if art.style == 'echo' %}
+      {% set size = [186, 1190 / (art.key | length)] | min %}
+      <g text-anchor="middle" font-weight="800" stroke-width="1.8">
+      {% for i in range(23, -1, -1) %}
+        {% set u = i / 23 %}
+        <text x="{{ (400 + u * (75 if art.seed % 2 else -75)) | round(1) }}"
+              y="{{ (210 + size * 0.29 + u * 259) | round(1) }}"
+              font-size="{{ (size * (1 + 0.54 * u)) | round(1) }}"
+              textLength="{{ (709 * (1 + 0.78 * u)) | round(1) }}" lengthAdjust="spacingAndGlyphs"
+              fill="{{ bg if i else fg }}" stroke="{{ ink if i else fg }}">{{ key }}</text>
+      {% endfor %}
+      </g>
+      <g font-family="monospace" fill="{{ fg }}" font-size="18">
+        <text x="32" y="44">+</text><text x="756" y="44">+</text>
+        <text x="400" y="44" text-anchor="middle" textLength="490" lengthAdjust="spacingAndGlyphs">{{ art.caption | e }}</text>
+      </g>
+    {% elif art.style == 'orbits' %}
+      {% for i in range(8) %}
+        {% set r = 87 + i * 29 %}
+        {% set path = 'orbit-' ~ art.seed ~ '-' ~ i %}
+        <g transform="rotate({{ (art.seed + i * 39) % 360 }} 400 225)">
+          <path id="{{ path }}" fill="none" d="M{{ 400-r }} 225 a{{ r }} {{ r }} 0 1 1 {{ 2*r }} 0 a{{ r }} {{ r }} 0 1 1 -{{ 2*r }} 0"/>
+          <text font-family="monospace" font-size="18" fill="{{ fg if i % 3 else ink }}"><textPath href="#{{ path }}" textLength="{{ (6.283 * r - 8) | int }}" lengthAdjust="spacingAndGlyphs">{{ art.ribbon[:(r * 0.54) | int] | e }}</textPath></text>
+        </g>
+      {% endfor %}
+      <rect x="80" y="156" width="640" height="138" rx="69" fill="{{ bg }}" stroke="{{ ink }}" stroke-width="2"/>
+      <text x="400" y="257" text-anchor="middle" textLength="510" lengthAdjust="spacingAndGlyphs"
+            font-size="96" font-weight="750" fill="{{ fg }}">{{ key }}</text>
+      {% for x, y in [(35,35), (765,35), (35,415), (765,415)] %}
+        <circle cx="{{ x }}" cy="{{ y }}" r="5" fill="{{ ink }}"/>
+      {% endfor %}
+    {% else %}
+      {% for dy in art.waves %}
+        {% set i = loop.index0 %}
+        {% set y = 34 * (i - 3) %}
+        {% set path = 'wave-' ~ art.seed ~ '-' ~ i %}
+        <path id="{{ path }}" fill="none" d="M-80 {{ y }} C215 {{ y - (1.6 * dy) | int }} 520 {{ y + (1.65 * dy) | int }} 910 {{ y - 50 }}"/>
+        <text font-size="27" font-weight="600" fill="{{ fg if (i-3) % 4 else ink }}"><textPath href="#{{ path }}">{{ art.ribbon[i*7:i*7+95] | e }}</textPath></text>
+      {% endfor %}
+      <g transform="rotate(-7 400 225)">
+        <rect x="42" y="148" width="716" height="154" fill="{{ ink }}"/>
+        <text x="400" y="267" text-anchor="middle" textLength="640" lengthAdjust="spacingAndGlyphs"
+              font-size="128" font-weight="800" fill="{{ bg }}">{{ key }}</text>
+      </g>
+    {% endif %}
+  </svg>
+{%- endmacro %}

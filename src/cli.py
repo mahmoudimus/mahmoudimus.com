@@ -14,6 +14,7 @@ import pelican
 import pelican.settings
 
 import jinja_filters
+from jinja_filters.covers import cover_art
 
 logger = pelican.logger
 cwd = pathlib.Path(__file__).parent
@@ -99,6 +100,7 @@ class PelicanSettings:
             "untagify": jinja_filters.untagify,
             "domain": jinja_filters.domain,
             "seedint": jinja_filters.seedint,
+            "cover_art": cover_art,
         }
     )
 
