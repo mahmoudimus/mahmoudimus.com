@@ -3,7 +3,12 @@
   "use strict";
   const page = document.querySelector(".wrapper");
   const enabled = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-  if (!page) return;
+  const toggle = document.querySelector(".trail-toggle");
+  if (!page || !toggle) return;
+
+  const defaultOn = toggle.getAttribute("aria-pressed") === "true";
+  const key = defaultOn ? "cursorTrails.site" : "cursorTrails.reading";
+  let active = defaultOn;
 
   const canvas = document.createElement("canvas");
   canvas.className = "cursor-trail";
@@ -107,12 +112,33 @@
   function configure() {
     reset();
     window.removeEventListener("pointermove", move);
-    if (enabled.matches) window.addEventListener("pointermove", move, { passive: true });
+    toggle.hidden = !enabled.matches;
+    toggle.setAttribute("aria-pressed", String(active));
+    toggle.title = active ? "Turn off cursor trails" : "Turn on cursor trails";
+    if (active && enabled.matches) window.addEventListener("pointermove", move, { passive: true });
   }
+  function loadPreference() {
+    try {
+      const saved = localStorage.getItem(key);
+      active = saved === null ? defaultOn : saved === "true";
+    } catch { /* Keep the in-page setting when storage is blocked. */ }
+    configure();
+  }
+  toggle.addEventListener("click", () => {
+    active = !active;
+    try { localStorage.setItem(key, String(active)); } catch { /* Session only. */ }
+    configure();
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === key || event.key === null) loadPreference();
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) loadPreference();
+  });
   enabled.addEventListener("change", configure);
   window.addEventListener("resize", reset);
   window.addEventListener("blur", reset);
   window.addEventListener("scroll", () => { if (last || frame) reset(); }, { passive: true });
   document.addEventListener("pointerleave", () => { last = null; });
-  configure();
+  loadPreference();
 })();

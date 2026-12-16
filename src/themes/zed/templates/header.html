@@ -27,6 +27,15 @@
       </svg>
     </button>
 
+    <button class="trail-toggle" type="button" hidden aria-label="Cursor trails"
+            aria-pressed="{{ 'false' if OUTPUT_SUBDIR in ('blog', 'til') else 'true' }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 3l6 16 2.6-7.4L19 9z"/>
+        <path class="trail-lines" d="M15 15l6 6m-10-5 1.5 5M16 11l5 1.5"/>
+      </svg>
+    </button>
+
     <button class="menu-toggle" type="button" aria-label="Open navigation menu"
             aria-expanded="false" aria-controls="mobile-drawer" aria-haspopup="dialog">
       <svg class="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor"

@@ -100,15 +100,23 @@ h1:first-child, h2:first-child { margin-top: 0; }
 /* cross-site nav link arrow (e.g. TIL ↗ from the blog) */
 .nav .ext { font-size: .82em; opacity: .55; margin-left: .18rem; vertical-align: text-top; }
 
-.theme-toggle {
+.theme-toggle, .trail-toggle {
   display: inline-grid; place-items: center;
   width: 36px; height: 36px; margin-left: .25rem;
   border: 1px solid var(--border); border-radius: 9px;
   background: var(--surface); color: var(--text-muted);
   cursor: pointer; transition: color .15s, border-color .15s, background .15s;
 }
-.theme-toggle:hover { color: var(--text); border-color: var(--border-strong); }
-.theme-toggle svg { width: 17px; height: 17px; }
+.theme-toggle:hover, .trail-toggle:hover { color: var(--text); border-color: var(--border-strong); }
+.theme-toggle svg, .trail-toggle svg { width: 17px; height: 17px; }
+.site-header .container:has(.trail-toggle:not([hidden])) { gap: .4rem; }
+.site-header .nav:has(~ .trail-toggle:not([hidden])) { margin-right: .85rem; }
+.trail-toggle { margin-left: 0; }
+.trail-toggle[hidden], .trail-toggle[aria-pressed="false"] .trail-lines { display: none; }
+.trail-toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: color-mix(in srgb, var(--accent) 60%, var(--text));
+}
 .theme-toggle .icon-sun { display: none; }
 :root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
 :root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
@@ -663,6 +671,10 @@ body.drawer-open .mobile-drawer { transform: translateY(0); }
 @media (max-width: 720px) {
   .site-header .nav { display: none; }
   .menu-toggle { display: inline-grid; }
+  .site-header .container:has(.trail-toggle:not([hidden])) {
+    padding-inline: .75rem;
+  }
+  .site-header button { flex-shrink: 0; }
   /* .nav carries the margin-left:auto spacer; once it's hidden the brand must
      take its place, or the toggles collapse against the name. */
   .site-header .brand { margin-right: auto; }
