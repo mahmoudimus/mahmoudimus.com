@@ -1,0 +1,174 @@
+diff --git a/differ.cc b/differ.cc
+index 45419e1..ffab7d1 100644
+--- a/differ.cc
++++ b/differ.cc
+@@ -298,8 +298,11 @@ void Diff(MatchingContext* absl_nonnull context,
+                             fixed_point.GetSecondary()->GetCallGraphVertex(),
+                             &secondary_parents);
+         if (!primary_parents.empty() && !secondary_parents.empty()) {
++          // The matched functions are callees here. Supplying them as
++          // callers would let call-position steps (including recursive
++          // tie breakers) look up calls in the wrong direction.
+           more_fixed_points_discovered |= step->FindFixedPoints(
+-              fixed_point.GetPrimary(), fixed_point.GetSecondary(),
++              /*primary_parent=*/nullptr, /*secondary_parent=*/nullptr,
+               primary_parents, secondary_parents, *context, matching_steps,
+               basic_block_steps);
+         }
+diff --git a/differ_test.cc b/differ_test.cc
+index 6365a63..046c63c 100644
+--- a/differ_test.cc
++++ b/differ_test.cc
+@@ -42,6 +42,7 @@
+ #include "third_party/zynamics/bindiff/match/call_graph.h"
+ #include "third_party/zynamics/bindiff/match/context.h"
+ #include "third_party/zynamics/bindiff/match/flow_graph.h"
++#include "third_party/zynamics/bindiff/match/function_call_sequence.h"
+ #include "third_party/zynamics/bindiff/reader.h"
+ #include "third_party/zynamics/bindiff/statistics.h"
+ #include "third_party/zynamics/bindiff/test_util.h"
+@@ -191,6 +192,62 @@ class DiffProgressTest : public ::testing::Test {
+   int last_flags_seen_ = 0;
+ };
+ 
++// In insider_gcc, _cmd_logstart calls _StartLog, which has one callee.
++// Compare the file with itself so neither call position is ambiguous.
++class CallSequenceTest
++    : public ::testing::TestWithParam<MatchingStepCallSequence::Accuracy> {
++ protected:
++  static constexpr Address kCaller = 0x401b3c;
++  static constexpr Address kSeed = 0x402fcc;
++  static constexpr Address kCallee = 0x405f60;
++
++  void SetUp() override {
++    const auto path =
++        GetTestSourcePath("bindiff/fixtures/insider/insider_gcc.BinExport");
++    ASSERT_THAT(Read(path, &left, &first, nullptr, &cache), IsOk());
++    ASSERT_THAT(Read(path, &right, &second, nullptr, &cache), IsOk());
++    ASSERT_TRUE(context
++                    .AddFixedPoint(left.GetFlowGraph(kSeed),
++                                   right.GetFlowGraph(kSeed),
++                                   MatchingStep::kFunctionManualName)
++                    .second);
++  }
++
++  Instruction::Cache cache;
++  CallGraph left, right;
++  FlowGraphs first, second;
++  ScopedCleanup cleanup{&first, &second, &cache};
++  FixedPoints pairs;
++  MatchingContext context{left, right, first, second, pairs};
++  MatchingStepCallSequence step{GetParam()};
++};
++
++TEST_P(CallSequenceTest, DoesNotInferCallerFromCallee) {
++  Diff(&context, {&step}, GetDefaultMatchingStepsBasicBlock());
++  EXPECT_EQ(context.FixedPointByPrimary(kCaller), nullptr);
++}
++
++TEST_P(CallSequenceTest, MatchesCalleeFromCaller) {
++  Diff(&context, {&step}, GetDefaultMatchingStepsBasicBlock());
++  const auto* match = context.FixedPointByPrimary(kCallee);
++  ASSERT_NE(match, nullptr);
++  EXPECT_EQ(match->GetSecondary()->GetEntryPointAddress(), kCallee);
++}
++
++TEST_P(CallSequenceTest, MissingCallPositionsAreNotEvidence) {
++  FlowGraphs a{left.GetFlowGraph(kCaller)}, b{right.GetFlowGraph(kCaller)};
++  MatchingSteps steps{&step};
++  EXPECT_FALSE(step.FindFixedPoints(
++      left.GetFlowGraph(kSeed), right.GetFlowGraph(kSeed), a, b, context, steps,
++      GetDefaultMatchingStepsBasicBlock()));
++  EXPECT_EQ(context.FixedPointByPrimary(kCaller), nullptr);
++}
++
++INSTANTIATE_TEST_SUITE_P(AllModes, CallSequenceTest,
++                         ::testing::Values(MatchingStepCallSequence::EXACT,
++                                           MatchingStepCallSequence::TOPOLOGY,
++                                           MatchingStepCallSequence::SEQUENCE));
++
+ TEST_F(DiffProgressTest, ReportsEveryStepInOrder) {
+   std::vector<DiffProgress> seen;
+   DiffCallback callback = [&](const DiffProgress& state) {
+diff --git a/flow_graph.cc b/flow_graph.cc
+index 876a508..002bb59 100644
+--- a/flow_graph.cc
++++ b/flow_graph.cc
+@@ -690,18 +690,11 @@ FlowGraph::Vertex FlowGraph::GetVertex(Address address) const {
+ }
+ 
+ FlowGraph::Level FlowGraph::GetLevelForCallAddress(Address address) const {
+-  Level min_level(std::numeric_limits<Level::first_type>::max(),
+-                  std::numeric_limits<Level::second_type>::max());
++  Level min_level = kMissingCallLevel;
+ 
+   AddressToLevelMap::const_iterator it = std::lower_bound(
+       level_for_call_.begin(), level_for_call_.end(),
+       std::make_pair(address, Level(0, 0)), &SortByAddressLevel);
+-  // TODO(cblichmann): Investigate this. The assert fails for the libssl
+-  //                   fixture. This implies that the call graph and flow graphs
+-  //                   somehow disagree, i.e. there is a child of this flow
+-  //                   graph node in the call graph but we cannot find the
+-  //                   corresponding call in the flow graph's instructions.
+-  // assert(i != level_for_call_.end());
+   for (; it != level_for_call_.end() && it->first == address; ++it) {
+     if (it->second.first <= min_level.first ||
+         (it->second.first == min_level.first &&
+diff --git a/flow_graph.h b/flow_graph.h
+index a19aa2e..2b53a83 100644
+--- a/flow_graph.h
++++ b/flow_graph.h
+@@ -153,7 +153,12 @@ class FlowGraph {
+   // within the same basic block are ordered by code flow through the block.
+   void CalculateCallLevels();
+ 
+-  // Return the level for the call at "address".
++  // A call graph edge may have no corresponding instruction in the export.
++  static constexpr Level kMissingCallLevel{
++      std::numeric_limits<Level::first_type>::max(),
++      std::numeric_limits<Level::second_type>::max()};
++
++  // Returns kMissingCallLevel if no call to address was recorded.
+   // This is logarithmic in the number of calls in the function plus linear in
+   // the number of calls at the same level.
+   Level GetLevelForCallAddress(Address address) const;
+diff --git a/match/function_call_sequence.cc b/match/function_call_sequence.cc
+index 150cda9..404a006 100644
+--- a/match/function_call_sequence.cc
++++ b/match/function_call_sequence.cc
+@@ -60,6 +60,11 @@ void MatchingStepCallSequence::GetUnmatchedFlowGraphsByCallLevel(
+       if (IsValidCandidate(graph)) {
+         const FlowGraph::Level level =
+             parent->GetLevelForCallAddress(graph->GetEntryPointAddress());
++        // Missing positions must not compare equal or acquire a sequence
++        // number just because the candidates are sorted by address.
++        if (level == FlowGraph::kMissingCallLevel) {
++          continue;
++        }
+         FlowGraphIntMap::key_type index = 0;
+         if (accuracy == MatchingStepCallSequence::EXACT) {
+           index = (level.first << 16) + level.second;
+diff --git a/match/function_call_sequence.h b/match/function_call_sequence.h
+index b3e8290..50c7e45 100644
+--- a/match/function_call_sequence.h
++++ b/match/function_call_sequence.h
+@@ -20,15 +20,10 @@
+ 
+ namespace security::bindiff {
+ 
+-// Special algorithm that is only used for functions with matched parents
+-// (callers). The point of the call at the call site is determined as a tuple:
+-// topological basic block level, instruction number in the basic block,
+-// address. The child function (callee) is matched if basic block level and
+-// instruction number match (exact), if only the basic block level match
+-// (topology) or simply ordered by call site address (sequence). This produces
+-// very weak matches in general, but may be a good strategy if the parent
+-// function was matched correctly. In that case it is not unlikely that it will
+-// call functions in the same order in both binaries.
++// Only compare callees of matched callers. EXACT uses the basic block
++// level and position within the block, TOPOLOGY only the level. SEQUENCE
++// ranks the remaining callees by their exact keys. All three require a
++// recorded call site in the matched caller.
+ class MatchingStepCallSequence : public MatchingStep {
+  public:
+   enum Accuracy { EXACT = 0, TOPOLOGY, SEQUENCE };

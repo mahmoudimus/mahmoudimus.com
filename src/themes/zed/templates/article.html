@@ -24,6 +24,7 @@
 
       <div class="article-body">
         {{ article.content }}
+        {% if article.bindiffviz %}<script defer src="/media/files/bindiff-one-jump.js"></script>{% endif %}
       </div>
 
       {% if article.tags %}

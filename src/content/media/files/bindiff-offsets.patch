@@ -1,0 +1,280 @@
+diff --git a/flow_graph.cc b/flow_graph.cc
+index 002bb59..780a2af 100644
+--- a/flow_graph.cc
++++ b/flow_graph.cc
+@@ -35,6 +35,7 @@
+ #include "third_party/absl/status/status.h"
+ #include "third_party/absl/status/status_macros.h"
+ #include "third_party/absl/status/statusor.h"
++#include "third_party/absl/strings/match.h"
+ #include "third_party/absl/strings/str_cat.h"
+ #include "third_party/zynamics/bindiff/call_graph.h"
+ #include "third_party/zynamics/bindiff/comment.h"
+@@ -64,6 +65,49 @@ enum {
+   kMaxFunctionInstructions = 10000
+ };
+ 
++// Keep only simple [register + constant] operands. A stack slot, relocated
++// address or compound index is poor evidence of a shared object layout.
++uint16_t MemoryOffset(const BinExport2& proto, int operand_index) {
++  using Expr = BinExport2::Expression;
++  if (operand_index < 0 || operand_index >= proto.operand_size()) {
++    return 0;
++  }
++  const auto& ids = proto.operand(operand_index).expression_index();
++  const int start = ids.size() - 4;
++  if (start < 0) {
++    return 0;
++  }
++  for (int i = start; i < ids.size(); ++i) {
++    if (ids[i] < 0 || ids[i] >= proto.expression_size()) {
++      return 0;
++    }
++  }
++  const auto& deref = proto.expression(ids[start]);
++  const auto& plus = proto.expression(ids[start + 1]);
++  const auto& base = proto.expression(ids[start + 2]);
++  const auto& offset = proto.expression(ids[start + 3]);
++  if (deref.type() != Expr::DEREFERENCE || plus.type() != Expr::OPERATOR ||
++      plus.symbol() != "+" || !plus.has_parent_index() ||
++      plus.parent_index() != ids[start] || base.type() != Expr::REGISTER ||
++      !base.has_parent_index() || base.parent_index() != ids[start + 1] ||
++      offset.type() != Expr::IMMEDIATE_INT || !offset.has_parent_index() ||
++      offset.parent_index() != ids[start + 1] || offset.is_relocation() ||
++      !offset.symbol().empty() ||
++      offset.immediate() > std::numeric_limits<uint16_t>::max()) {
++    return 0;
++  }
++  const auto& reg = base.symbol();
++  if (reg.empty() || absl::EqualsIgnoreCase(reg, "esp") ||
++      absl::EqualsIgnoreCase(reg, "ebp") ||
++      absl::EqualsIgnoreCase(reg, "rsp") ||
++      absl::EqualsIgnoreCase(reg, "rbp") ||
++      absl::EqualsIgnoreCase(reg, "rip") || absl::EqualsIgnoreCase(reg, "sp") ||
++      absl::EqualsIgnoreCase(reg, "fp")) {
++    return 0;
++  }
++  return static_cast<uint16_t>(offset.immediate());
++}
++
+ // Translates from BinExport2 protocol buffer edge type to the one used
+ // internally by the Differ.
+ uint8_t ProtoToFlowGraphEdgeType(BinExport2::FlowGraph::Edge::Type edge_type) {
+@@ -226,6 +270,9 @@ absl::StatusOr<std::unique_ptr<FlowGraph>> FlowGraph::FromProto(
+   //                   have them, only the IDA plugin).
+   flow_graph->string_references_ = 1;
+ 
++  uint16_t first_offset = 0;
++  int first_offset_instruction = -1;
++  bool ambiguous_offset = false;
+   Address computed_instruction_address = 0;
+   int last_instruction_index = -1;
+   std::string function_bytes;
+@@ -314,6 +361,24 @@ absl::StatusOr<std::unique_ptr<FlowGraph>> FlowGraph::FromProto(
+         flow_graph->instructions_.emplace_back(&instruction_cache,
+                                                instruction_address, mnemonic,
+                                                instruction_prime);
++        if (!ambiguous_offset) {
++          for (int operand : proto_instruction.operand_index()) {
++            const uint16_t offset = MemoryOffset(proto, operand);
++            if (!offset) {
++              continue;
++            }
++            if (!first_offset) {
++              first_offset = offset;
++              first_offset_instruction = instruction_index;
++            } else if (offset != first_offset) {
++              ambiguous_offset = true;
++              flow_graph->repeated_offset_ = 0;
++              break;
++            } else if (instruction_index != first_offset_instruction) {
++              flow_graph->repeated_offset_ = offset;
++            }
++          }
++        }
+         basic_block_bytes += proto_instruction.raw_bytes();
+ 
+         if (proto_instruction.call_target_size() > 0 &&
+diff --git a/flow_graph.h b/flow_graph.h
+index 2b53a83..b035954 100644
+--- a/flow_graph.h
++++ b/flow_graph.h
+@@ -221,6 +221,9 @@ class FlowGraph {
+   uint8_t GetFlags(const Edge& edge) const;
+   void SetFlags(const Edge& edge, uint8_t flags);
+ 
++  // A single repeated register-relative displacement, or zero if ambiguous.
++  uint16_t GetRepeatedOffset() const { return repeated_offset_; }
++
+   // Get the string reference hash for a vertex or the whole function.
+   uint32_t GetStringReferences(Vertex vertex) const;
+   uint32_t GetStringReferences() const;
+@@ -263,6 +266,7 @@ class FlowGraph {
+   uint32_t string_references_ = 1;
+   Instructions instructions_;
+   CallTargets call_targets_;
++  uint16_t repeated_offset_ = 0;
+   uint16_t num_loops_ = 0;
+ };
+ 
+diff --git a/flow_graph_test.cc b/flow_graph_test.cc
+index bad99c9..9394943 100644
+--- a/flow_graph_test.cc
++++ b/flow_graph_test.cc
+@@ -17,6 +17,7 @@
+ #include <cstdint>
+ #include <limits>
+ #include <memory>
++#include <vector>
+ 
+ #include "gmock/gmock.h"
+ #include "gtest/gtest.h"
+@@ -32,6 +33,70 @@
+ namespace security::bindiff {
+ namespace {
+ 
++// One instruction per offset. The register name can change between builds,
++// but repeated reads of the same field should leave the same evidence.
++uint16_t ReadOffset(const char* reg, const std::vector<uint64_t>& offsets,
++                    bool relocated = false) {
++  using Expr = BinExport2::Expression;
++  BinExport2 proto;
++  proto.add_mnemonic()->set_name("mov");
++  proto.mutable_call_graph()->add_vertex()->set_address(0x1000);
++  auto* graph = proto.add_flow_graph();
++  graph->set_entry_basic_block_index(0);
++  graph->add_basic_block_index(0);
++  auto* range = proto.add_basic_block()->add_instruction_index();
++  range->set_begin_index(0);
++  range->set_end_index(offsets.size());
++  proto.add_expression()->set_type(Expr::DEREFERENCE);
++  auto* plus = proto.add_expression();
++  plus->set_type(Expr::OPERATOR);
++  plus->set_symbol("+");
++  plus->set_parent_index(0);
++  auto* base = proto.add_expression();
++  base->set_type(Expr::REGISTER);
++  base->set_symbol(reg);
++  base->set_parent_index(1);
++  for (uint64_t value : offsets) {
++    auto* number = proto.add_expression();
++    number->set_immediate(value);
++    number->set_is_relocation(relocated);
++    number->set_parent_index(1);
++    auto* operand = proto.add_operand();
++    for (int index : {0, 1, 2, proto.expression_size() - 1}) {
++      operand->add_expression_index(index);
++    }
++    auto* instruction = proto.add_instruction();
++    instruction->set_address(0x1000 + proto.instruction_size() - 1);
++    instruction->set_raw_bytes("\x90");
++    instruction->set_mnemonic_index(0);
++    instruction->add_operand_index(proto.operand_size() - 1);
++  }
++  CallGraph calls;
++  EXPECT_TRUE(calls.Read(proto, "offset.BinExport").ok());
++  Instruction::Cache cache;
++  auto loaded = FlowGraph::FromProto(proto, *graph, calls, cache);
++  EXPECT_TRUE(loaded.ok()) << loaded.status();
++  return loaded.ok() ? (*loaded)->GetRepeatedOffset() : 0;
++}
++
++TEST(RepeatedOffsetTest, IgnoresRegisterAllocation) {
++  EXPECT_EQ(ReadOffset("ebx", {48, 48}), 48);
++  EXPECT_EQ(ReadOffset("esi", {48, 48, 48}), 48);
++}
++
++TEST(RepeatedOffsetTest, RequiresUnambiguousRepetition) {
++  EXPECT_EQ(ReadOffset("ebx", {48}), 0);
++  EXPECT_EQ(ReadOffset("ebx", {48, 48, 64}), 0);
++  EXPECT_EQ(ReadOffset("ebx", {64, 48, 48}), 0);
++}
++
++TEST(RepeatedOffsetTest, IgnoresStackSlotsAndAddresses) {
++  EXPECT_EQ(ReadOffset("ESP", {48, 48}), 0);
++  EXPECT_EQ(ReadOffset("rbp", {48, 48}), 0);
++  EXPECT_EQ(ReadOffset("ebx", {48, 48}, true), 0);
++  EXPECT_EQ(ReadOffset("ebx", {0x10030, 0x10030}), 0);
++}
++
+ class FlowGraphLimitsTest : public ::testing::Test {
+  protected:
+   void SetUp() override { saved_ = config::Proto(); }
+diff --git a/match/function_neighbour_assignment.cc b/match/function_neighbour_assignment.cc
+index 04c6daf..f027b11 100644
+--- a/match/function_neighbour_assignment.cc
++++ b/match/function_neighbour_assignment.cc
+@@ -138,6 +138,38 @@ std::vector<Component> ConnectedComponents(
+   return components;
+ }
+ 
++// Use offsets only when every permutation has the same score and the
++// offsets give a complete one-to-one mapping. Otherwise preserve the normal
++// assignment, including its deterministic address order for unresolved ties.
++std::vector<int> BreakOffsetTie(const Component& component,
++                                const std::vector<double>& weights,
++                                const std::vector<FlowGraph*>& left,
++                                const std::vector<FlowGraph*>& right) {
++  if (component.rows.size() < 2 ||
++      component.rows.size() != component.columns.size() ||
++      !std::all_of(weights.begin(), weights.end(),
++                   [&](double w) { return w == weights.front(); })) {
++    return {};
++  }
++  std::map<uint16_t, int> columns;
++  for (int col = 0; col < static_cast<int>(component.columns.size()); ++col) {
++    const auto offset = right[component.columns[col]]->GetRepeatedOffset();
++    if (!offset || !columns.emplace(offset, col).second) {
++      return {};
++    }
++  }
++  std::vector<int> assignment;
++  for (int row : component.rows) {
++    auto found = columns.find(left[row]->GetRepeatedOffset());
++    if (found == columns.end()) {
++      return {};
++    }
++    assignment.push_back(found->second);
++    columns.erase(found);
++  }
++  return assignment;
++}
++
+ }  // namespace
+ 
+ std::vector<int> SolveAssignment(const std::vector<double>& weights, int rows,
+@@ -361,9 +393,12 @@ bool MatchingStepCallGraphNeighbourAssignment::FindFixedPoints(
+                   + (found - ordered_columns.begin())] = weight;
+         }
+       }
+-      const std::vector<int> assignment =
+-          SolveAssignment(weights, static_cast<int>(component.rows.size()),
+-                          static_cast<int>(component.columns.size()));
++      auto assignment = BreakOffsetTie(component, weights, left, right);
++      if (assignment.empty()) {
++        assignment =
++            SolveAssignment(weights, static_cast<int>(component.rows.size()),
++                            static_cast<int>(component.columns.size()));
++      }
+       for (int i = 0; i < static_cast<int>(assignment.size()); ++i) {
+         if (assignment[i] < 0) {
+           continue;
+diff --git a/tools/scripts/check_repeatable_matches.py b/tools/scripts/check_repeatable_matches.py
+index 9d4fb6b..3333ced 100644
+--- a/tools/scripts/check_repeatable_matches.py
++++ b/tools/scripts/check_repeatable_matches.py
+@@ -28,6 +28,14 @@ def check(binary: Path, fixture: str) -> None:
+             pairs = read_matches(database)
+             if not pairs:
+                 raise AssertionError(f"{fixture}: no matches")
++            if fixture == "libssl":
++                # SSL_CTX_add_client_CA and SSL_add_client_CA swap address
++                # order across compilers and have identical neighbour scores.
++                for source, target in ((0x30CD0, 0x2E100), (0x319B0, 0x2E060)):
++                    if pairs.get(source) != target:
++                        raise AssertionError(
++                            f"{source:#x}: expected {target:#x}, "
++                            f"got {pairs.get(source, 0):#x}")
+             if run == 0:
+                 baseline = pairs
+             elif pairs != baseline:

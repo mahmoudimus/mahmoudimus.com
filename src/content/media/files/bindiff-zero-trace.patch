@@ -1,0 +1,99 @@
+diff --git a/differ.cc b/differ.cc
+index 28a355f..db43947 100644
+--- a/differ.cc
++++ b/differ.cc
+@@ -14,6 +14,7 @@
+ 
+ #include "third_party/zynamics/bindiff/differ.h"
+ 
++#include <cstdio>
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdint>
+@@ -318,6 +319,17 @@ void Diff(MatchingContext* absl_nonnull context,
+                               fixed_point.GetSecondary()->GetCallGraphVertex(),
+                               &secondary_parents);
+           if (!primary_parents.empty() && !secondary_parents.empty()) {
++            if (step->name() == "function: code similarity") {
++              for (auto* f : primary_parents)
++                if (f->GetEntryPointAddress() == 0x401cf0)
++                  fprintf(stderr, "callers of %llx %s / %llx %s\n",
++                          (unsigned long long)fixed_point.GetPrimary()
++                              ->GetEntryPointAddress(),
++                          fixed_point.GetPrimary()->GetName().c_str(),
++                          (unsigned long long)fixed_point.GetSecondary()
++                              ->GetEntryPointAddress(),
++                          fixed_point.GetSecondary()->GetName().c_str());
++            }
+             more_fixed_points_discovered |= context->timer_.Run(
+                 step,
+                 // Here the matched functions are callees, not callers.
+diff --git a/match/function_address_sequence.cc b/match/function_address_sequence.cc
+index bab9060..d159a60 100644
+--- a/match/function_address_sequence.cc
++++ b/match/function_address_sequence.cc
+@@ -14,6 +14,8 @@
+ 
+ #include "third_party/zynamics/bindiff/match/function_address_sequence.h"
+ 
++#include "third_party/zynamics/bindiff/match/function_code_similarity.h"
++#include <cstdio>
+ #include <cstdint>
+ 
+ #include "third_party/zynamics/bindiff/differ.h"
+@@ -38,6 +40,26 @@ bool MatchingStepSequence::FindFixedPoints(
+   FlowGraphIntMap flow_graphs_map_2;
+   GetUnmatchedFlowGraphsByAddress(flow_graphs_1, flow_graphs_map_1);
+   GetUnmatchedFlowGraphsByAddress(flow_graphs_2, flow_graphs_map_2);
++  for (auto& [rank, f] : flow_graphs_map_1) {
++    if (f->GetEntryPointAddress() != 0x401cf0) continue;
++    fprintf(stderr, "sequence rank %llu in %zu/%zu eligible\n",
++            (unsigned long long)rank, flow_graphs_map_1.size(),
++            flow_graphs_map_2.size());
++    for (auto* side : {&flow_graphs_map_1, &flow_graphs_map_2}) {
++      for (auto& [i, g] : *side) {
++        fprintf(stderr, "%llu: %llx (%d instructions, MD %.17g)\n",
++                (unsigned long long)i,
++                (unsigned long long)g->GetEntryPointAddress(),
++                g->GetInstructionCount(), g->GetMdIndex());
++      }
++    }
++    for (auto& [i, g] : flow_graphs_map_2)
++      if (i == rank)
++        fprintf(stderr,
++                "candidate %llx extra conditions %d code similarity %g\n",
++                (unsigned long long)g->GetEntryPointAddress(),
++                CheckExtraConditions(f, g, this), GetCodeSimilarity(*f, *g));
++  }
+   return ::security::bindiff::FindFixedPoints(
+       primary_parent, secondary_parent, flow_graphs_map_1, flow_graphs_map_2,
+       &context, matching_steps, default_steps);
+diff --git a/match/function_code_similarity.cc b/match/function_code_similarity.cc
+index 67ba461..faafb75 100644
+--- a/match/function_code_similarity.cc
++++ b/match/function_code_similarity.cc
+@@ -14,6 +14,8 @@
+ 
+ #include "third_party/zynamics/bindiff/match/function_code_similarity.h"
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include <algorithm>
+ #include <cstddef>
+ #include <cstdint>
+@@ -245,6 +247,15 @@ bool MatchingStepCodeSimilarity::FindFixedPoints(
+     const bool handed_a_group =
+         &flow_graphs_1 != &context.primary_flow_graphs_;
+     if (handed_a_group && !rest_1.empty() && !rest_2.empty()) {
++      static thread_local int forwarded = 0;
++      ++forwarded;
++      for (auto* f : rest_1)
++        if (f->GetEntryPointAddress() == 0x401cf0)
++          fprintf(stderr, "forward #%d to %s ties %d sizes %zu/%zu\n",
++                  forwarded, matching_steps.front()->name().c_str(),
++                  context.pair_ties_, rest_1.size(), rest_2.size());
++      const char* omit = getenv("BINDIFF_OMIT_FORWARD");
++      if (omit && atoi(omit) == forwarded) return discovered;
+       MatchingStep* next_step = matching_steps.front();
+       discovered |= context.timer_.Run(next_step, primary_parent,
+                                        secondary_parent, rest_1, rest_2,

@@ -1,0 +1,99 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fd03fd7..5ec3d00 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -450,6 +450,18 @@ if(BUILD_TESTING AND BINDIFF_BUILD_TESTING)
+         "TEST_SRCDIR=${BINDIFF_BINARY_DIR}/src_include/third_party/zynamics"
+   )
+ 
++  # Hash table iteration can remain stable within a process. Exercise the CLI
++  # in fresh processes and compare the actual pairs, including unlabelled ones.
++  find_package(Python3 QUIET COMPONENTS Interpreter)
++  if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
++    foreach(fixture insider libssl)
++      add_test(NAME RepeatableMatches.${fixture}
++        COMMAND "${Python3_EXECUTABLE}" -B
++          "${CMAKE_CURRENT_SOURCE_DIR}/tools/scripts/check_repeatable_matches.py"
++          "$<TARGET_FILE:bindiff>" "${fixture}")
++    endforeach()
++  endif()
++
+   if(BINDIFF_BUILD_BENCHMARK)
+     # Needs to be run from the build dir in order to find the fixtures:
+     #   cd src_include/third_party/zynamics; ../../../differ_benchmark
+diff --git a/match/function_neighbour_assignment.cc b/match/function_neighbour_assignment.cc
+index 20a43c6..04c6daf 100644
+--- a/match/function_neighbour_assignment.cc
++++ b/match/function_neighbour_assignment.cc
+@@ -127,6 +127,11 @@ std::vector<Component> ConnectedComponents(
+   std::vector<Component> components;
+   for (auto& [unused_root, component] : by_root) {
+     if (!component.rows.empty() && !component.columns.empty()) {
++      // The assignment solver breaks equal-weight ties by matrix order.
++      // Indices follow entry addresses on both sides, but the hash tables
++      // above can enumerate them differently in each process.
++      std::sort(component.rows.begin(), component.rows.end());
++      std::sort(component.columns.begin(), component.columns.end());
+       components.push_back(std::move(component));
+     }
+   }
+@@ -344,11 +349,7 @@ bool MatchingStepCallGraphNeighbourAssignment::FindFixedPoints(
+     } else {
+       std::vector<double> weights(
+           component.rows.size() * component.columns.size(), 0.0);
+-      // Sorted and searched rather than hashed, for the same duplicate-symbol
+-      // reason as above, and because a component is capped at
+-      // kMaxComponentSize entries.
+-      std::vector<int> ordered_columns = component.columns;
+-      std::sort(ordered_columns.begin(), ordered_columns.end());
++      const auto& ordered_columns = component.columns;
+       for (int i = 0; i < static_cast<int>(component.rows.size()); ++i) {
+         for (const auto& [column, weight] : agreements[component.rows[i]]) {
+           const auto found = std::lower_bound(ordered_columns.begin(),
+diff --git a/tools/scripts/check_repeatable_matches.py b/tools/scripts/check_repeatable_matches.py
+new file mode 100644
+index 0000000..9d4fb6b
+--- /dev/null
++++ b/tools/scripts/check_repeatable_matches.py
+@@ -0,0 +1,41 @@
++"""Check equal-weight neighbour assignments across independent CLI processes."""
++
++import json
++from pathlib import Path
++import sys
++import tempfile
++
++from measure_groundtruth import FIXTURES, REPO, read_matches, run_one
++
++
++def check(binary: Path, fixture: str) -> None:
++    _, first, second, _ = next(case for case in FIXTURES if case[0] == fixture)
++    config = json.loads((REPO / "bindiff.json").read_text())
++    # Name hashes would settle the ties before neighbour assignment gets to run.
++    config["function_matching"] = [
++        step for step in config["function_matching"]
++        if step["name"] != "function: name hash matching"
++    ]
++    with tempfile.TemporaryDirectory() as directory:
++        root = Path(directory)
++        settings = root / "settings.json"
++        settings.write_text(json.dumps(config))
++        for run in range(12):
++            output = root / str(run)
++            output.mkdir()
++            database = run_one(binary, settings, REPO / "fixtures" / first,
++                               REPO / "fixtures" / second, output)
++            pairs = read_matches(database)
++            if not pairs:
++                raise AssertionError(f"{fixture}: no matches")
++            if run == 0:
++                baseline = pairs
++            elif pairs != baseline:
++                changed = sorted(pairs.items() ^ baseline.items())
++                raise AssertionError(
++                    f"{fixture} run {run + 1}: changed pairs "
++                    f"{[(hex(a), hex(b)) for a, b in changed[:8]]}")
++
++
++if __name__ == "__main__":
++    check(Path(sys.argv[1]), sys.argv[2])

@@ -1,0 +1,158 @@
+Default
+sequence rank 12 in 16/20 eligible
+0: 4041b0 (226 instructions, MD 1.5574203161941609)
+1: 4047e0 (122 instructions, MD 0.75763051327658337)
+2: 402ee0 (120 instructions, MD 0.66338046704287679)
+3: 403b50 (116 instructions, MD 0.60763730410144912)
+4: 403880 (108 instructions, MD 0.6286572977645285)
+5: 4046b0 (92 instructions, MD 0.8054102924532589)
+6: 406380 (90 instructions, MD 0.52389139392711126)
+7: 404c80 (80 instructions, MD 0.67131894767135647)
+8: 4037b0 (69 instructions, MD 0.44246396964957296)
+9: 403cd0 (60 instructions, MD 0.29327948612430155)
+10: 404980 (59 instructions, MD 0.7663848956292223)
+11: 403200 (26 instructions, MD 0.45872004365575136)
+12: 401cf0 (21 instructions, MD 0.32858757874882794)
+13: 406d7b (18 instructions, MD 0.23908644717671282)
+14: 403170 (18 instructions, MD 0.34514582621373319)
+15: 4066f0 (3 instructions, MD 0)
+0: 403bb0 (308 instructions, MD 2.1876201881079647)
+1: 403f20 (215 instructions, MD 1.3252542716293667)
+2: 404c10 (126 instructions, MD 0.77155422506255589)
+3: 403880 (126 instructions, MD 1.2022297308322312)
+4: 404f30 (117 instructions, MD 0.78842442516715927)
+5: 4057b0 (107 instructions, MD 0.63728154138893289)
+6: 403770 (95 instructions, MD 0.75602589682263999)
+7: 401cd0 (87 instructions, MD 0.54514500187718484)
+8: 404b10 (83 instructions, MD 0.58560999951571169)
+9: 4044c0 (66 instructions, MD 0.80467471713961924)
+10: 404850 (59 instructions, MD 0.34457639221987957)
+11: 4041a0 (52 instructions, MD 0.74969894198409293)
+12: 404db0 (39 instructions, MD 0.32858757874882794)
+13: 406390 (25 instructions, MD 0.50580738035671069)
+14: 4036a0 (23 instructions, MD 0.35855327337893583)
+15: 406d70 (20 instructions, MD 0.32858757874882794)
+16: 405670 (18 instructions, MD 0.35509626010707213)
+17: 405710 (15 instructions, MD 0.30926126877896321)
+18: 401900 (4 instructions, MD 0)
+19: 401790 (2 instructions, MD 0)
+candidate 404db0 extra conditions 1 code similarity -1
+245 pairs; 0x401cf0 -> 0x404db0
+Before
+callers of 40801c HeapFree / 408020 HeapFree
+forward #19 to function: address sequence ties 1 sizes 1/2
+sequence rank 0 in 1/2 eligible
+0: 401cf0 (21 instructions, MD 0.32858757874882794)
+0: 403770 (95 instructions, MD 0.75602589682263999)
+1: 406d70 (20 instructions, MD 0.32858757874882794)
+candidate 403770 extra conditions 0 code similarity -1
+callers of 408020 GetProcessHeap / 408028 GetProcessHeap
+forward #20 to function: address sequence ties 1 sizes 2/2
+sequence rank 1 in 2/2 eligible
+0: 404c80 (80 instructions, MD 0.67131894767135647)
+1: 401cf0 (21 instructions, MD 0.32858757874882794)
+0: 403770 (95 instructions, MD 0.75602589682263999)
+1: 406d70 (20 instructions, MD 0.32858757874882794)
+candidate 406d70 extra conditions 1 code similarity -1
+245 pairs; 0x401cf0 -> 0x406d70
+After
+sequence rank 12 in 16/20 eligible
+0: 4041b0 (226 instructions, MD 1.5574203161941609)
+1: 4047e0 (122 instructions, MD 0.75763051327658337)
+2: 402ee0 (120 instructions, MD 0.66338046704287679)
+3: 403b50 (116 instructions, MD 0.60763730410144912)
+4: 403880 (108 instructions, MD 0.6286572977645285)
+5: 4046b0 (92 instructions, MD 0.8054102924532589)
+6: 406380 (90 instructions, MD 0.52389139392711126)
+7: 404c80 (80 instructions, MD 0.67131894767135647)
+8: 4037b0 (69 instructions, MD 0.44246396964957296)
+9: 403cd0 (60 instructions, MD 0.29327948612430155)
+10: 404980 (59 instructions, MD 0.7663848956292223)
+11: 403200 (26 instructions, MD 0.45872004365575136)
+12: 401cf0 (21 instructions, MD 0.32858757874882794)
+13: 406d7b (18 instructions, MD 0.23908644717671282)
+14: 403170 (18 instructions, MD 0.34514582621373319)
+15: 4066f0 (3 instructions, MD 0)
+0: 403bb0 (308 instructions, MD 2.1876201881079647)
+1: 403f20 (215 instructions, MD 1.3252542716293667)
+2: 404c10 (126 instructions, MD 0.77155422506255589)
+3: 403880 (126 instructions, MD 1.2022297308322312)
+4: 404f30 (117 instructions, MD 0.78842442516715927)
+5: 4057b0 (107 instructions, MD 0.63728154138893289)
+6: 403770 (95 instructions, MD 0.75602589682263999)
+7: 401cd0 (87 instructions, MD 0.54514500187718484)
+8: 404b10 (83 instructions, MD 0.58560999951571169)
+9: 4044c0 (66 instructions, MD 0.80467471713961924)
+10: 404850 (59 instructions, MD 0.34457639221987957)
+11: 4041a0 (52 instructions, MD 0.74969894198409293)
+12: 404db0 (39 instructions, MD 0.32858757874882794)
+13: 406390 (25 instructions, MD 0.50580738035671069)
+14: 4036a0 (23 instructions, MD 0.35855327337893583)
+15: 406d70 (20 instructions, MD 0.32858757874882794)
+16: 405670 (18 instructions, MD 0.35509626010707213)
+17: 405710 (15 instructions, MD 0.30926126877896321)
+18: 401900 (4 instructions, MD 0)
+19: 401790 (2 instructions, MD 0)
+candidate 404db0 extra conditions 1 code similarity -1
+245 pairs; 0x401cf0 -> 0x404db0
+Before, skip #19
+callers of 40801c HeapFree / 408020 HeapFree
+forward #19 to function: address sequence ties 1 sizes 1/2
+callers of 408020 GetProcessHeap / 408028 GetProcessHeap
+forward #20 to function: address sequence ties 1 sizes 2/2
+sequence rank 1 in 2/2 eligible
+0: 404c80 (80 instructions, MD 0.67131894767135647)
+1: 401cf0 (21 instructions, MD 0.32858757874882794)
+0: 403770 (95 instructions, MD 0.75602589682263999)
+1: 406d70 (20 instructions, MD 0.32858757874882794)
+candidate 406d70 extra conditions 1 code similarity -1
+245 pairs; 0x401cf0 -> 0x406d70
+Before, skip #20
+callers of 40801c HeapFree / 408020 HeapFree
+forward #19 to function: address sequence ties 1 sizes 1/2
+sequence rank 0 in 1/2 eligible
+0: 401cf0 (21 instructions, MD 0.32858757874882794)
+0: 403770 (95 instructions, MD 0.75602589682263999)
+1: 406d70 (20 instructions, MD 0.32858757874882794)
+candidate 403770 extra conditions 0 code similarity -1
+callers of 408020 GetProcessHeap / 408028 GetProcessHeap
+forward #20 to function: address sequence ties 1 sizes 2/2
+sequence rank 12 in 16/20 eligible
+0: 4041b0 (226 instructions, MD 1.5574203161941609)
+1: 4047e0 (122 instructions, MD 0.75763051327658337)
+2: 402ee0 (120 instructions, MD 0.66338046704287679)
+3: 403b50 (116 instructions, MD 0.60763730410144912)
+4: 403880 (108 instructions, MD 0.6286572977645285)
+5: 4046b0 (92 instructions, MD 0.8054102924532589)
+6: 406380 (90 instructions, MD 0.52389139392711126)
+7: 404c80 (80 instructions, MD 0.67131894767135647)
+8: 4037b0 (69 instructions, MD 0.44246396964957296)
+9: 403cd0 (60 instructions, MD 0.29327948612430155)
+10: 404980 (59 instructions, MD 0.7663848956292223)
+11: 403200 (26 instructions, MD 0.45872004365575136)
+12: 401cf0 (21 instructions, MD 0.32858757874882794)
+13: 406d7b (18 instructions, MD 0.23908644717671282)
+14: 403170 (18 instructions, MD 0.34514582621373319)
+15: 4066f0 (3 instructions, MD 0)
+0: 403bb0 (308 instructions, MD 2.1876201881079647)
+1: 403f20 (215 instructions, MD 1.3252542716293667)
+2: 404c10 (126 instructions, MD 0.77155422506255589)
+3: 403880 (126 instructions, MD 1.2022297308322312)
+4: 404f30 (117 instructions, MD 0.78842442516715927)
+5: 4057b0 (107 instructions, MD 0.63728154138893289)
+6: 403770 (95 instructions, MD 0.75602589682263999)
+7: 401cd0 (87 instructions, MD 0.54514500187718484)
+8: 404b10 (83 instructions, MD 0.58560999951571169)
+9: 4044c0 (66 instructions, MD 0.80467471713961924)
+10: 404850 (59 instructions, MD 0.34457639221987957)
+11: 4041a0 (52 instructions, MD 0.74969894198409293)
+12: 404db0 (39 instructions, MD 0.32858757874882794)
+13: 406390 (25 instructions, MD 0.50580738035671069)
+14: 4036a0 (23 instructions, MD 0.35855327337893583)
+15: 406d70 (20 instructions, MD 0.32858757874882794)
+16: 405670 (18 instructions, MD 0.35509626010707213)
+17: 405710 (15 instructions, MD 0.30926126877896321)
+18: 401900 (4 instructions, MD 0)
+19: 401790 (2 instructions, MD 0)
+candidate 404db0 extra conditions 1 code similarity -1
+245 pairs; 0x401cf0 -> 0x404db0
