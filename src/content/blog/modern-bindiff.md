@@ -16,6 +16,12 @@ Provided, of course, I'm looking at the same binary.
 
 For everything else there's [BinDiff](https://github.com/google/bindiff). Give it two versions of a program and it'll try to match up the functions in both. Among other things, this lets you take the names and comments from your old IDA database and apply them to the new one. If you've ever had to do this by hand you'll appreciate just how much work this saves you.
 
+The name is usually the least interesting thing in my IDB. Suppose there's a comment next to a call that says "This is the second attempt. The first one happens before we read the config file." Good luck getting that out of a symbol server.
+
+Now somebody ships a new build. The call has moved, the function containing it has grown a basic block and there are still two calls to the same routine. I'd like my comment next to the right one.
+
+That's why BinDiff is one of the first things I want installed with IDA. It can match the function, the blocks inside the function and the individual instructions inside those blocks. That last bit is what gives my comment somewhere to go. It's also why I'm rather fussy about what constitutes a match.
+
 Here are a few of the names I could port over if I limited myself to functions that matched *perfectly*.
 
 ```text
@@ -141,6 +147,32 @@ Watch the button at the bottom right as I narrow this down to `_cexit`.
 
 At the default thresholds, 16 names would fill in blanks and 18 would replace existing names. If I insist on a similarity of 1.00 (`sim:1`), I'm left with 17 replacements and **none** of the blanks.
 
+## How much of this have we actually fixed?
+
+I went back through the reports above and tried a small experiment with [BinDiff-NG 8.5.1](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.5.1). The bit of [#3](https://github.com/google/bindiff/issues/3) that bothered me was that the cost of importing a name depended on whether or not you'd gone home for the evening.
+
+I compared the two `insider` exports, saved the result, closed it and opened it again. Then I asked the plugin to plan a comment import for each match *separately*. I put a counter on [the function that reads the comments out of the second export](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/controller.py#L216-L231).
+
+```text
+105 plans, 1 comment read
+105 original, 105 reopened, 102 remaining
+```
+
+The second line is another test. I selected three matches, removed them in one go, saved and reopened the file. I checked every address pair both times. [Here's the script](/media/files/bindiff-reopen.py). Run it from the 8.5.1 checkout with the wheel installed. There are 105 matches in this run with 8.5.1. The 8.2.0 comparison earlier in the post gave me 108.
+
+**Fixed in the new import path.** Function names come straight out of the results database. The [comment reader caches its answer](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/controller.py#L478-L489) for the current export. That's the repeated read I wanted to get rid of in #3. I haven’t reproduced the day-long import of 3,000 names in [#39](https://github.com/google/bindiff/issues/39). A counter in Python can't tell me how long IDA will spend applying those edits.
+
+**Works in the test, still needs a trip through IDA.** The script exercises the plugin's session and database code. [#69](https://github.com/google/bindiff/issues/69) involves restarting IDA and checking the primary file hash. [#14](https://github.com/google/bindiff/issues/14) involves deleting several rows from a live chooser. Neither of those happens in this script. I'd want to do both before calling either one fixed.
+
+**Things you can do today, with a few qualifications**
+
+* [Repeated exports (#17)](https://github.com/google/bindiff/issues/17). Export Tuesday once and reuse the file from Python. There's also an [optional service](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/bindiff/server.py) that stores exports by content hash and caches completed comparisons. Comparing Tuesday with a different build still takes a new diff. The IDA workbench still exports the open IDB.
+* [Graphs (#16)](https://github.com/google/bindiff/issues/16) and [fonts (#22)](https://github.com/google/bindiff/issues/22). I can browse my side of the graph in IDA. The Qt tables [ask the system for a fixed-width font](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/panels.py#L190-L202). The proposed two-sided web viewer and a font picker for the Java UI are still separate projects.
+* [Variable names (#13)](https://github.com/google/bindiff/issues/13). We can [carry over stack variable names](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/controller.py#L456-L476) when the export has the name and we can match the instruction and operand. That leaves globals and locals we can't identify this way.
+* [Missing exports (#52)](https://github.com/google/bindiff/issues/52). The plugin can help install BinExport. I haven't established why the Envoy export failed, so I wouldn't promise that installing it again would help.
+
+**Still on my list.** [Names without comments (#32)](https://github.com/google/bindiff/issues/32) ought to be a checkbox. We've got [the opposite option](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/bindiff_plugin.py#L289-L305), comments without names. The inspector can say *Port name* when it finds no comments. That's a description of what it found, which is a fairly lousy substitute for asking me what I want.
+
 ## Six bytes of evidence
 
 Here's the disassembly of two of the functions at the top of this post. This is all of it.
@@ -209,6 +241,8 @@ All 17 are single instruction matches. The same algorithm picked every one of th
 In [#89](https://github.com/google/bindiff/issues/89) someone had worked out that the first four numbers in a line of BinDiff's text output were the two addresses, similarity and confidence. What were the next four?
 
 [The answer](https://github.com/google/bindiff/issues/89#issuecomment-4440384841) includes the C++ that writes the line. Two MD indices, followed by two flags indicating whether each side is a library function. I managed to do one better. I put a label on the number and got it wrong.
+
+The [text writer](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/log_writer.cc#L109) still emits those fields in order. I'd like a header on that file. Until then [#89](https://github.com/google/bindiff/issues/89) is still a perfectly reasonable question.
 
 Take a look at the last frame of the match inspector. This is the version I wrote before I tried the little Python snippet above.
 
@@ -384,6 +418,8 @@ movups b16 ds:[r8+rcx+0x18], b16 xmm0
 ```
 
 I'd be quite happy to see those two blocks paired up. I'd also quite like to know that the store moved. [Blichmann suggested a separate pass](https://github.com/google/bindiff/issues/12#issuecomment-1729464790) to mark changed operands after matching the blocks.
+
+We still owe the user in [#12](https://github.com/google/bindiff/issues/12) that yellow block. The [change classifier](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/change_classifier.cc#L199) still has a TODO for operands. The `changed:operands` filter can only show flags the engine actually set.
 
 In libssl I had the converse problem. The offsets had stayed put and I needed them to decide which functions to pair.
 
@@ -651,6 +687,12 @@ I can now get a match by name confirming that I was right to copy the name over 
 This is why I wanted **Compare again** to [remember which pairs I verified, matched by hand or ported through](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/bindiff/rediff.py). I can use those pairs as starting points for the next diff and still see which ones I've had a hand in. That's been in the plugin since [8.2.0](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.2.0).
 
 Six months from now, when I see `_free`, I'd quite like to know whether I spent an afternoon figuring that out or clicked a button.
+
+## Long live BinDiff
+
+Of all the things on that list, I'd start with reopening a saved diff against the right IDB and letting me pick exactly what gets imported. I'd happily wait another minute for a comparison if it meant I could close IDA on Friday and trust what I opened on Monday.
+
+I can always run the diff again. It's the afternoon I spent figuring out why there were two calls to the same function that I'd rather keep.
 
 ---
 
