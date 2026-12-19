@@ -33,14 +33,15 @@ These are from [BinDiff-NG](https://github.com/mahmoudimus/bindiff-ng), my fork 
 
 A while back, [writing about Cython](/blog/2025/08/ida-pro-and-cython-super-charging-the-work-horse-of-reverse-engineering/), I made a big deal about the fact that the I in IDA stands for *Interactive*. I like being able to poke around in a disassembly, write a little bit of Python in the console, follow a couple of cross references and generally go off on a tangent.
 
-Here's what you get to interact with while the original BinDiff plugin is doing a diff.
+I have two IDBs for successive builds of the same program. I've spent a fair amount of time naming functions in the old one. I open the new one, point BinDiff at the old one and remember there's a cross reference I wanted to follow.
+
+While BinDiff compares the two databases, IDA gives me exactly one thing to click.
 
 <figure style="text-align:center">
   <img src="/media/images/bindiff-wait.png" width="184" height="86" alt="Performing diff... Cancel">
-  <figcaption>I reproduced this in IDA 9.4 on macOS with <code>ida_kernwin.show_wait_box("Performing diff...")</code>.</figcaption>
 </figure>
 
-I'd like to take this opportunity to follow a couple of cross references.
+
 
 <figure data-gif>
   <a href="https://giphy.com/gifs/pFZTlrO0MV6LoWSDXd"><picture>
@@ -51,6 +52,16 @@ I'd like to take this opportunity to follow a couple of cross references.
 </figure>
 
 What irritated me about this was that by the time [that dialog comes up](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/main_plugin.cc#L442), BinExport has already finished exporting both databases. BinDiff is reading two files off disk and comparing them. What does it need my copy of IDA for?
+
+Now suppose I have Tuesday's build open and I want to compare it with Monday's, then Friday's, then the last release. How many times should I have to export Tuesday?
+
+Christian Blichmann described the problem in [BinDiff #17](https://github.com/google/bindiff/issues/17) back in 2023.
+
+> Diffing multiple times with the same primary from a disassembler is inefficient, as the export process needs to [be] repeated each time
+
+He also pointed out that the standalone UI and the IDA plugin had separate implementations of much the same functionality, with subtle differences in behavior. His proposal was to start a local gRPC server on demand and keep the exports in memory. I particularly like the idea of asking it for a single graph.
+
+I wanted to see how far I could get without running a server.
 
 So I moved the comparison into a worker process. The progress indicator lives in a dock in IDA. I can close it, carry on working, come back and look at the results. I can even cancel partway through matching and look at the matches I have so far.
 
@@ -74,6 +85,10 @@ attrs->color = GetMatchColor(match.similarity);
 
 I can open a visual diff for each candidate. The [plugin talks over TCP](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/visual_diff.cc#L112-L133) to the Java application, starting it if necessary, and I get both graphs side by side. That's great once I've found the function I want to spend half an hour looking at. Getting from a few hundred functions down to the five worth opening is ...less than optimal.
 
+Blichmann filed [another proposal the same day](https://github.com/google/bindiff/issues/16). The Java UI depends on a proprietary graph library. He suggested rendering the graphs with web technologies so you could embed one in a disassembler or open it in a browser. I'd love to see that.
+
+There's a nice example of what maintaining a separate UI entails in [#22](https://github.com/google/bindiff/issues/22). A user couldn't read some of the characters in the UI. Changing the font in the config file worked. The follow-up was entirely reasonable. Could I please change the font in the settings dialog?
+
 ## Show me the ones I’m going to regret
 
 Here's what I ended up with. I took the two builds of [insider](https://github.com/mahmoudimus/bindiff-ng/tree/v8.2.0/fixtures/insider) in the test suite, one compiled with GCC and the other with LCC. Of the 108 matches, 79 had a change to the control flow graph. I typed this into the search box in the new plugin.
@@ -94,7 +109,23 @@ Apparently my idea of "pretty similar" was a little optimistic.
 
 Changing `0.9` to `0.7` gets me five functions, including `_xor` and `_MD5Transform`. With **Follow selection** on, I can arrow down those five rows and IDA follows along. For this I only draw [the graph on the IDA side](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/ida_plugin/panels.py#L651-L710) and color the basic blocks according to what matched. To see what BinDiff managed to match by name I can replace the whole query with `found-by:name`.
 
-The filter I wanted most was a bit of a pain to implement. *Which of my names am I about to overwrite?*
+## The expensive part was importing the names
+
+One of the more remarkable [reports in the issue tracker](https://github.com/google/bindiff/issues/39) puts the comparison at 25 minutes. The user gave up on importing 3,000 names and symbols after a day.
+
+I don't know what happened on that machine. I do know that somebody debugging [a slow import in BinDiff 7](https://github.com/google/bindiff/issues/3) **BinDiffed BinDiff** against BinExport. They imported a few symbols, saved the diff, restarted IDA and imported the same number again. After reopening the diff, the plugin was reading the BinExport files once *per symbol*.
+
+[The explanation](https://github.com/google/bindiff/issues/3#issuecomment-1729444186) is that a BinExport v2 file is one big protocol buffer. You have to parse the whole thing. There's quite a difference between doing that twice and doing it twice per name.
+
+Saving a diff and coming back to it later is exactly what I'd do after a 25 minute wait. In [#69](https://github.com/google/bindiff/issues/69) someone reopened the same IDB they'd started with, loaded the saved results and got a warning that the primary file hash didn't match. They continued and saw different matches.
+
+Then there's the question of what I actually want to import. [#32](https://github.com/google/bindiff/issues/32) asks for function names without comments. [#13](https://github.com/google/bindiff/issues/13) reports that local and global variable names didn't come across in BinDiff 7. And if I decide to delete a bunch of bad matches first, the expected behavior in [another BinDiff 7 report](https://github.com/google/bindiff/issues/14) is, in its entirety,
+
+> Not crash IDA
+
+I haven't reproduced all of these reports, and some date back to BinDiff 7. The question I wanted the import dialog to answer was much simpler.
+
+*Which of my names am I about to overwrite?*
 
 There's no column for that in a BinDiff database. I might have renamed a function in IDA five minutes ago, while the diff was running. The answer also depends on the import settings. I ended up running the importer up to the point where it would actually change something and making the result searchable.
 
@@ -140,6 +171,8 @@ At this point I could have gone through the other 16 rows in the UI. I have a lo
 
 I wrapped the C++ engine in [Cython](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/bindiff/core.pyx). If you already have the two `.BinExport` files you can do the whole comparison from a Python interpreter on a machine that doesn't even have IDA installed.
 
+That little qualification about already having the files matters. In [#52](https://github.com/google/bindiff/issues/52) a user comparing two builds of Envoy got as far as “Exporting the secondary database failed.” Running the command line tool separately still didn't produce the file. [Blichmann suggested trying BinExport directly inside IDA](https://github.com/google/bindiff/issues/52#issuecomment-2572611523). That's also where I'd start. Once I have Tuesday's export I can use it for all three comparisons, for as long as I'm happy with Tuesday's names and comments.
+
 I used the [8.2.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.2.0) and ran this from the root of the checkout.
 
 ```python
@@ -172,6 +205,10 @@ All 17 are single instruction matches. The same algorithm picked every one of th
 **Address sequence** [orders the remaining candidates](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_address_sequence.cc) by instruction count and address order and tries to pair them up by position. Think about what happens to a row of six-byte import thunks when you sort them by size.
 
 ## 62% of a jump
+
+In [#89](https://github.com/google/bindiff/issues/89) someone had worked out that the first four numbers in a line of BinDiff's text output were the two addresses, similarity and confidence. What were the next four?
+
+[The answer](https://github.com/google/bindiff/issues/89#issuecomment-4440384841) includes the C++ that writes the line. Two MD indices, followed by two flags indicating whether each side is a library function. I managed to do one better. I put a label on the number and got it wrong.
 
 Take a look at the last frame of the match inspector. This is the version I wrote before I tried the little Python snippet above.
 
@@ -338,6 +375,17 @@ I sorted both axes by function address and ran each of the four fixtures ten tim
 All ten runs agreed for each of the 16 configurations. With names and sequence off I got 403 on libssl ten times in a row. I'd made the two functions reliably wrong.
 
 ## The operand I threw away
+
+There's an example in [BinDiff #12](https://github.com/google/bindiff/issues/12) that I wish I'd seen sooner. These two instructions were in blocks BinDiff colored green.
+
+```asm
+movups b16 ds:[r8+rcx-16],   b16 xmm0
+movups b16 ds:[r8+rcx+0x18], b16 xmm0
+```
+
+I'd be quite happy to see those two blocks paired up. I'd also quite like to know that the store moved. [Blichmann suggested a separate pass](https://github.com/google/bindiff/issues/12#issuecomment-1729464790) to mark changed operands after matching the blocks.
+
+In libssl I had the converse problem. The offsets had stayed put and I needed them to decide which functions to pair.
 
 Both functions call `X509_get_subject_name`, `X509_NAME_dup`, `sk_push`, `sk_new_null` and `X509_NAME_free`. Neither has a caller in either export. Looking at the disassembly, though, I'd be surprised if you had any trouble matching them.
 
