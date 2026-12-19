@@ -6,13 +6,17 @@ Author: Mahmoud
 Tags: reverse engineering, ida pro, bindiff, python, cython
 Classification: blog
 Bindiffviz: true
-Excerpt: I asked BinDiff to show me just the functions with a similarity of 1.00. It suggested I rename strlen to _printf.
+Excerpt: I wanted to keep using IDA while BinDiff was running. I ended up debugging a matcher that got the right answer by looking for a call that didn't exist.
 Cover: orbits-green
 +++
 
-There is a button in my IDA plugin that says **Port 17 names + comments**.
+One of my favorite things about IDA is that I can spend an entire afternoon figuring out what a function does, hit `N`, type in a name and save myself an entire afternoon the next time I run across it.
 
-If I click it, here are three of the helpful favors it will do for me:
+Provided, of course, I'm looking at the same binary.
+
+For everything else there's [BinDiff](https://github.com/google/bindiff). Give it two versions of a program and it'll try to match up the functions in both. Among other things, this lets you take the names and comments from your old IDA database and apply them to the new one. If you've ever had to do this by hand you'll appreciate just how much work this saves you.
+
+Here are a few of the names I could port over if I limited myself to functions that matched *perfectly*.
 
 ```text
 This database          Other binary      Similarity
@@ -21,79 +25,96 @@ _cexit                 _free                 1.00
 strlen                 _printf               1.00
 ```
 
-A perfect **1.00** on all three. If I click that button, I will confidently inform my future self that `strlen` is actually `_printf`.
+I particularly like `strlen`.
 
-**BinDiff is one of the best tools in reverse engineering.** It has saved me days—probably weeks—of staring at the same binary twice. I spend hours in IDA naming a few hundred functions, annotating structs, leaving breadcrumbs for myself. Then a new build drops, and instead of starting from zero, I run BinDiff.
+These are from [BinDiff-NG](https://github.com/mahmoudimus/bindiff-ng), my fork of BinDiff. I've made it considerably easier to do this to yourself.
 
-And then the actual experience of using it starts.
+## The I in IDA
 
-<!-- GIF TODO: Split-screen or short capture showing the stock BinDiff modal wait box freezing IDA and launching the Java UI over TCP vs. BinDiff-NG's non-blocking dockable progress bar. -->
+A while back, [writing about Cython](/blog/2025/08/ida-pro-and-cython-super-charging-the-work-horse-of-reverse-engineering/), I made a big deal about the fact that the I in IDA stands for *Interactive*. I like being able to poke around in a disassembly, write a little bit of Python in the console, follow a couple of cross references and generally go off on a tangent.
 
-## Everything that drives me crazy about BinDiff
+Here's what you get to interact with while the original BinDiff plugin is doing a diff.
 
-Let's be honest about what goes wrong when you actually use [BinDiff](https://github.com/google/bindiff) on a real database:
+<figure style="text-align:center">
+  <img src="/media/images/bindiff-wait.png" width="184" height="86" alt="Performing diff... Cancel">
+  <figcaption>I reproduced this in IDA 9.4 on macOS with <code>ida_kernwin.show_wait_box("Performing diff...")</code>.</figcaption>
+</figure>
 
-1. **It freezes your workspace.** Start a comparison and IDA throws up a [modal wait box](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/main_plugin.cc#L442). You can't keep reading the function you were just looking at. You sit there and watch a dialog.
-2. **It runs a client/server circus on your laptop.** Want to see what changed in one function's control-flow graph? The IDA plugin [sends a message over TCP](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/visual_diff.cc#L112-L133) to a separate Java UI. If it isn't running, it launches it and retries. I have nothing against Java, but I now have two disassemblies, a match database, and a local TCP protocol just to ask *what did I call this function last time?*
-3. **It paints lies in reassuring green.** BinDiff's matched-functions window has 18 columns of useful data. Here is how [it picks the row color](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/matched_functions_chooser.cc#L119-L144):
-   ```cpp
-   attrs->color = GetMatchColor(match.similarity);
-   ```
-   What color would you like `strlen` ↔ `_printf` to be? Because with a score of `1.00`, the chooser paints it the exact same green as a function compiled twice without changing a byte.
-4. **You can't interrogate the results.** Most of the time I don't want to spend thirty minutes staring at two graphs. I want to know *which* of 400 matches deserve that thirty minutes. Which graphs changed while similarity stayed high? Which pairs matched by name alone? If I import names, which of *my* names am I about to clobber?
-5. **The config lies to you.** Setting an algorithm's `confidence` to `0` doesn't turn it off. It still matches functions. It just whispers its score afterward.
-6. **The pipeline is a black box.** A matcher that gets *zero* matches can still silently rewrite half your diff just by changing which subgroup gets handed to the next step.
-7. **It turns your mistakes into "evidence."** Port one bad name back into IDA, and on the next diff, name hash matching treats your mistake as ground truth.
+I'd like to take this opportunity to follow a couple of cross references.
 
-In fairness, those three `1.00` disasters at the top of this post came out of *my own fork*. I'd love to blame the Java UI and go home, but this goes deeper than UI polish.
+<figure data-bindiff-demo style="text-align:center">
+  <a href="https://giphy.com/gifs/pFZTlrO0MV6LoWSDXd"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://media.giphy.com/media/pFZTlrO0MV6LoWSDXd/giphy_s.gif">
+    <img loading="lazy" referrerpolicy="no-referrer" src="https://media.giphy.com/media/pFZTlrO0MV6LoWSDXd/giphy.gif" style="max-width:100%;height:auto" alt="Mr. Bean checks his watch in an empty field.">
+  </picture></a>
+  <figcaption><button type="button" hidden>Show still</button> <a href="https://giphy.com/gifs/pFZTlrO0MV6LoWSDXd">Mr. Bean on GIPHY</a></figcaption>
+</figure>
 
-So I forked it anyway. It's called [BinDiff-NG](https://github.com/mahmoudimus/bindiff-ng).
+What irritated me about this was that by the time [that dialog comes up](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/main_plugin.cc#L442), BinExport has already finished exporting both databases. BinDiff is reading two files off disk and comparing them. What does it need my copy of IDA for?
 
-## Show me the ones I'm going to regret
+So I moved the comparison into a worker process. The progress indicator lives in a dock in IDA. I can close it, carry on working, come back and look at the results. I can even cancel partway through matching and look at the matches I have so far.
 
-First, I fixed the workflow friction.
+<figure data-bindiff-demo style="margin: 1.5em 0">
+  <a href="/media/images/bindiff-progress.gif"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-progress.png">
+    <img src="/media/images/bindiff-progress.gif" width="850" height="80" style="max-width:100%;height:auto" alt="The BinDiff-NG progress bar and Cancel button inside the workbench.">
+  </picture></a>
+  <figcaption><button type="button" hidden>Show still</button> The actual 8.5.1 Qt widget running outside IDA with simulated progress. The rest of IDA stays usable.</figcaption>
+</figure>
 
-The diff runs in a background worker process with a dockable progress bar in IDA. Close the dock, keep reading disassembly, cancel partway through and inspect whatever it found. For a quick look at a function, I draw [my side's control-flow graph only](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/ida_plugin/panels.py#L651-L710) and color the blocks by what matched—because if I'm hunting for a new branch, *mine* is the side I care about.
+I spent considerably more time on what happens when it finishes.
 
-And then I built the single most useful feature in the fork: **a search box.**
+Say I'm interested in functions that have had a conditional added or removed. I'd like to start with the ones that are otherwise pretty similar. If you've used BinDiff, you'll recognize most of what I need in the [18 columns of the matched functions chooser](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/matched_functions_chooser.cc#L119-L144). There's even a visual cue for similarity.
 
-On [insider](https://github.com/mahmoudimus/bindiff-ng/tree/v8.2.0/fixtures/insider)—a tiny test binary compiled once with GCC and once with LCC—I typed:
+```cpp
+attrs->color = GetMatchColor(match.similarity);
+```
+
+`strlen` and `_printf` would get the same color as two identical copies of `strlen`.
+
+I can open a visual diff for each candidate. The [plugin talks over TCP](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/visual_diff.cc#L112-L133) to the Java application, starting it if necessary, and I get both graphs side by side. That's great once I've found the function I want to spend half an hour looking at. Getting from a few hundred functions down to the five worth opening is ...less than optimal.
+
+## Show me the ones I’m going to regret
+
+Here's what I ended up with. I took the two builds of [insider](https://github.com/mahmoudimus/bindiff-ng/tree/v8.2.0/fixtures/insider) in the test suite, one compiled with GCC and the other with LCC. Of the 108 matches, 79 had a change to the control flow graph. I typed this into the search box in the new plugin.
 
 ```text
 changed:graph sim:>=0.9
 ```
 
-Zero results. Lower the `9` to a `7` and five pop up, including `_xor` and `_MD5Transform`. Turn on **Follow selection**, arrow down, and IDA jumps straight to each function. Clear the box, type `found-by:name`, and instantly isolate every symbol match.
+Apparently my idea of "pretty similar" was a little optimistic.
 
 <figure data-bindiff-demo style="margin: 1.5em 0">
   <a href="/media/images/bindiff-search.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-search.png">
     <img src="/media/images/bindiff-search.gif" width="1060" height="233" style="max-width: 100%; height: auto" alt="The table goes from 108 matches to 79 changed graphs. A similarity floor of 0.9 leaves none. Lowering it to 0.7 reveals five.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> Same two binaries. I changed a 9 to a 7 and immediately found the five functions worth reading.</figcaption>
+  <figcaption><button type="button" hidden>Show still</button> The same two files throughout. I changed a 9 to a 7.</figcaption>
 </figure>
 
-Next, I made the importer *dry-run itself* and put the verdict in a column, so I could filter on what it **would** do before clicking anything. Out of 108 matches, the defaults offered to bring over 16 new names and overwrite 18 of mine.
+Changing `0.9` to `0.7` gets me five functions, including `_xor` and `_MD5Transform`. With **Follow selection** on, I can arrow down those five rows and IDA follows along. For this I only draw [the graph on the IDA side](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/ida_plugin/panels.py#L651-L710) and color the basic blocks according to what matched. To see what BinDiff managed to match by name I can replace the whole query with `found-by:name`.
+
+The filter I wanted most was a bit of a pain to implement. *Which of my names am I about to overwrite?*
+
+There's no column for that in a BinDiff database. I might have renamed a function in IDA five minutes ago, while the diff was running. The answer also depends on the import settings. I ended up running the importer up to the point where it would actually change something and making the result searchable.
+
+Watch the button at the bottom right as I narrow this down to `_cexit`.
 
 <figure data-bindiff-demo style="margin: 1.5em 0">
   <a href="/media/images/bindiff-review.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-review.png">
     <img src="/media/images/bindiff-review.gif" width="1060" height="308" style="max-width: 100%; height: auto" alt="Filtering with sim:1 leaves 17 potential replacements. Review selects them. Adding _cexit narrows the list to a single proposed rename to _free.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> Dry-running the import before it clobbers a single name. Click any GIF to enlarge.</figcaption>
+  <figcaption><button type="button" hidden>Show still</button> These are the plugin's Qt widgets running outside IDA on the sample data. Click any GIF to enlarge it.</figcaption>
 </figure>
 
-Fine, I thought. Let's be conservative. I'll type `sim:1` and only take the slam dunks.
+At the default thresholds, 16 names would fill in blanks and 18 would replace existing names. If I insist on a similarity of 1.00 (`sim:1`), I'm left with 17 replacements and **none** of the blanks.
 
-**Seventeen matches came back. All seventeen were replacements.**
+## Six bytes of evidence
 
-And you've already seen three of them.
+Here's the disassembly of two of the functions at the top of this post. This is all of it.
 
-## What 1.00 actually buys you
-
-Here is the entire disassembly of `_cexit` and `_free` in those two binaries:
-
-```nasm
+```text
 ; GCC, _cexit
 00405C20  FF 25 E0 A2 40 00    jmp dword ptr [0040A2E0h]
 
@@ -101,13 +122,25 @@ Here is the entire disassembly of `_cexit` and `_free` in those two binaries:
 00404B6C  FF 25 24 83 40 00    jmp dword ptr [00408324h]
 ```
 
-That's not a function. That's a doorway. One basic block, one indirect jump. Everything that actually separates `_cexit` from `_free` lives on the other side of that pointer.
+They're import thunks. In both cases the entire function consists of an indirect jump through a slot in the import address table. It'd be awfully handy to know *what's in the slot*.
 
-Look at [BinDiff's similarity formula](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/differ.cc#L523-L558): if all blocks and all instructions on both sides matched, it takes a shortcut and returns `1.0`. Technically true! Every single instruction in that one-instruction stub matched another indirect jump. It is also completely, spectacularly useless.
+As far as [the similarity calculation](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/differ.cc#L523-L558) is concerned, we matched one basic block out of one and one instruction out of one on both sides. There's a special case for that. Return 1.0.
 
-I almost added another filter for instruction count. That's how you accidentally build a terrible programming language inside a text box. I already have a programming language I like, so I wrapped the C++ engine in [Cython](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/bindiff/core.pyx) and made BinDiff `import`-able directly against `.BinExport` files—no IDA required.
+<figure data-bindiff-demo style="text-align:center">
+  <a href="https://giphy.com/gifs/9mtE009hcWPOesk8C4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://media.giphy.com/media/9mtE009hcWPOesk8C4/giphy_s.gif">
+    <img loading="lazy" referrerpolicy="no-referrer" src="https://media.giphy.com/media/9mtE009hcWPOesk8C4/giphy.gif" style="max-width:100%;height:auto" alt="Pam comparing the pictures in The Office. They are the same picture.">
+  </picture></a>
+  <figcaption><button type="button" hidden>Show still</button> <a href="https://giphy.com/gifs/9mtE009hcWPOesk8C4">Tokkingheads on GIPHY</a></figcaption>
+</figure>
 
-With the [8.2.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.2.0):
+At this point I could have gone through the other 16 rows in the UI. I have a long history of spending far more time automating this sort of thing than it would take me to click 16 times.
+
+## import bindiff
+
+I wrapped the C++ engine in [Cython](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/bindiff/core.pyx). If you already have the two `.BinExport` files you can do the whole comparison from a Python interpreter on a machine that doesn't even have IDA installed.
+
+I used the [8.2.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.2.0) and ran this from the root of the checkout.
 
 ```python
 from collections import Counter
@@ -134,31 +167,27 @@ function: address sequence
 1.0 0.6224593312018547
 ```
 
-**Seventeen for seventeen.** Same algorithm. One instruction apiece.
+All 17 are single instruction matches. The same algorithm picked every one of them.
 
-**Address sequence** is what BinDiff reaches for when it has leftover unmatched functions. It [sorts each side](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_address_sequence.cc) by instruction count and address order, then zips them together by position. Doing that across two different compilers' rows of six-byte jump stubs is basically astrology.
+**Address sequence** [orders the remaining candidates](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_address_sequence.cc) by instruction count and address order and tries to pair them up by position. Think about what happens to a row of six-byte import thunks when you sort them by size.
 
-## Confidence is a sigmoid, not a truth
+## 62% of a jump
 
-In BinDiff-NG, I added a Match inspector next to the table so I could see *why* two functions matched without popping open a graph. For `_cexit` ↔ `_free`, it proudly announced: **Block coverage 0.62**. Four lines lower: **Matched blocks 1 of 1 / 1**.
+Take a look at the last frame of the match inspector. This is the version I wrote before I tried the little Python snippet above.
 
 <figure data-bindiff-demo style="margin: 1.5em 0">
   <a href="/media/images/bindiff-inspector.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-cexit.png">
     <img src="/media/images/bindiff-inspector.gif" width="479" height="633" style="max-width: 100%; height: auto" alt="The inspector switches from _xor to _MD5Transform to _free. The last pair has similarity 1.00, block coverage 0.62 and one matched block out of one.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> Block coverage 0.62 on a function with 1 of 1 blocks matched. Pause on the still frame to savor the irony.</figcaption>
+  <figcaption><button type="button" hidden>Show still</button> Use the still frame to take a closer look at the last pair.</figcaption>
 </figure>
 
-Which 62% of a single jump instruction did I match?
+I appear to have matched 62% of a basic block. This is a fairly impressive feat given that there's only one instruction in it.
 
-None of it. That was a bug in my English. The attribute is called `confidence`; [I had renamed it in the UI](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/ida_plugin/inspection.py#L65), and the original name was much more honest.
+The Python binding calls that number `confidence`. Somewhere between the binding and the Qt widget [I decided to call it block coverage](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/ida_plugin/inspection.py#L65). You can see exactly how much coverage we have a few lines further down, where it says **Matched blocks 1 of 1 / 1**.
 
-Here is where `0.6224593312018547` actually comes from:
-
-- `function: address sequence` has a [configured weight](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/bindiff.json#L84-L85) of `0.4`.
-- `MD index matching (top down)` paired the basic blocks with a weight of `0.7`.
-- BinDiff [averages those weights](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/differ.cc#L426-L446) and feeds the result into a sigmoid:
+I was curious where the `0.6224593312018547` came from. Address sequence picked the functions. Its [configured weight](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/bindiff.json#L84-L85) is 0.4. MD index matching (top down) picked the basic blocks. Its weight is 0.7. BinDiff [counts the contributions of each algorithm](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/differ.cc#L426-L446) and feeds the weighted average through a sigmoid. With one contribution apiece the arithmetic is pretty simple.
 
 ```python
 from math import exp
@@ -166,9 +195,11 @@ print(1 / (1 + exp(-10 * ((0.4 + 0.7) / 2 - 0.5))))
 # 0.6224593312018547
 ```
 
-**You don't need either binary to compute that number.** It is pure config. When I bumped address sequence's weight from `0.4` to `0.8`, BinDiff's confidence shot up to `0.924142`. Same two stubs. Same addresses. Same one block. My own confidence hadn't budged.
+It occurred to me that if I wanted to be a little more confident that `_cexit` was `_free` I could just edit a JSON file.
 
-Drag this slider all the way to the left—there's an extra notch past zero.
+Changing 0.4 to 0.8 got me to 0.924142.
+
+I ran the comparison at every tenth from zero to one. Drag the slider down to zero, then go one more tick to the left. Keep an eye on the *bottom* line.
 
 <figure data-bindiff-jump style="margin: 1.5em 0; padding: 1em; border: 1px solid currentColor; border-radius: .6em; font-variant-numeric: tabular-nums">
   <label style="display: block">Address sequence weight <strong data-weight>0.4</strong>
@@ -183,21 +214,19 @@ Drag this slider all the way to the left—there's an extra notch past zero.
   </div>
 </figure>
 
-**Zero does not mean off.** At `0.0`, address sequence still runs and still claims pairs. Only at **Off** did I actually remove it from the list.
+A weight of zero still lets address sequence pick the functions. The weight is used *after* it's picked them. **Off** removes it from the list of matching steps.
 
-And watch what happened when I did:
+I expected that to cost me 18 matches, the number credited to address sequence. I lost 20 and gained nine. If you grab a function early on, nobody else gets to match it. You also give the next algorithm a pair of functions whose callers and callees it can go off and investigate.
 
-- Address sequence had made **18 matches** out of 108.
-- Simple math predicts **90** matches left. I got **97**.
-- Twenty pairs disappeared, nine new ones appeared, and against the [truth file of 99 known pairs](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/fixtures/insider/insider_gcc_vs_insider_lcc.truth), accuracy *went up* from **86/99 to 91/99**—recovering `sub_401B3C` ↔ `_cmd_logstart` via a [neighbor-assignment pass I'd added](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_neighbour_assignment.h).
+The nice thing about this particular example is that somebody went to the trouble of checking in a [file of 99 known pairs](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/fixtures/insider/insider_gcc_vs_insider_lcc.truth) alongside the binaries. With address sequence on I recovered 86. With it off I recovered 91.
 
-*(Before you turn it off permanently: one of the two remaining `1.00` matches still paired `strlen` with `_strdup_0`.)*
+One of those nine new pairs gave me a useful name for `sub_401B3C`, `_cmd_logstart`. It came from a [pass I added at the end of the diff](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_neighbour_assignment.h). It scores the remaining candidates using the callers and callees we've already matched, then solves an assignment problem so two functions competing for the same partner get considered together. With address sequence enabled, that pass never got a shot at this pair.
 
-> **BinDiff's matching algorithms aren't independent voters. They're a stateful pipeline.** An algorithm's weight is cosmetic. Its place in line decides what problem every algorithm after it gets to solve.
+The file doesn't say anything about `_cexit` and `_free`. And if you're tempted to turn off address sequence permanently, one of the two remaining matches with a similarity of 1.00 pairs `strlen` and `_strdup_0`.
 
-## Ghosts at `(65535, 65535)`
+## A call at instruction 65535
 
-Once you learn that zero doesn't mean off, you start eyeing every zero in every config file. Right there in [Google's default `bindiff.json`](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/bindiff.json#L86-L93) sits:
+Having established what a weight of zero does, I went looking for an example in [upstream BinDiff's configuration](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/bindiff.json#L86-L93).
 
 ```json
 {
@@ -206,11 +235,19 @@ Once you learn that zero doesn't mean off, you start eyeing every zero in every 
 }
 ```
 
-I had ripped that step out of BinDiff-NG's defaults. Just to see, I put it back in—still at weight zero—right before the neighbor pass. Total pairs went from `108` to `116`. Known pairs recovered went from **`86/99` to `88/99`**.
+Note the word *call*. This is a different algorithm. We'd dropped this variant of call sequence matching from the defaults in BinDiff-NG. I put it back just before the assignment pass, left its weight at zero and restored address sequence to 0.4.
 
-A lazier engineer would have stopped at the summary table and shipped it.
+```text
+                                Pairs    Found in the file of 99
+BinDiff-NG 8.2.0                  108             86
+With the extra step at zero       116             88
+```
 
-Instead, I checked *which* pairs moved. Nine showed up, one vanished. Three of the nine were right; **five directly contradicted the truth file**, and one was ungraded. When I logged what the matcher actually saw for `_getcd`, it printed this:
+That's a net gain of two. I picked up `_cmd_logstart`, `_cmd_download` and `_StartLog` and lost `_cmd_system`. Oddly enough the *exact* matcher found `_StartLog`.
+
+I added some logging to [the call sequence matcher](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_call_sequence.cc#L43-L74) and built the CLI. I checked it against the wheel first. All 116 pairs agreed, right down to the algorithm credited for each.
+
+Here's what it had to work with when it got to `_getcd`. I've filled in the names from the file of known pairs.
 
 ```text
 GCC        Call position     LCC        Call position     Name
@@ -218,15 +255,51 @@ GCC        Call position     LCC        Call position     Name
 00401E5E   (65535,65535)     00403B79   (65535,65535)     _cmd_download
 ```
 
-Apparently every function on earth calls `_getcd` at instruction 65535 of block 65535.
+65535 is `0xffff`, which is a pretty good indication that I should go read the source.
 
-That's [the sentinel returned](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/flow_graph.cc#L692-L714) when a lookup can't find the call instruction. Why couldn't it find it? Because `_cmd_logstart` calls `_getcd`, not the other way around. [BinDiff walks the call graph in both directions](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/differ.cc#L271-L306)—first callees, then callers—but the call-sequence lookup assumed it was always walking down.
+It's [the value returned for a missing call](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/flow_graph.cc#L692-L714). Here's the direction of one of those calls.
 
-Tied at `(65535, 65535)`, the matcher zipped both lists together in address order. On `_getcd`, GCC and LCC happened to lay out those two callers in the same order, so the bug got lucky. One line later on `_exit`, GCC had two callers (`_cmd_logstop`, `_cmd_system`) while LCC had eight—with `_cmd_system` sitting fifth. We ran out of GCC three functions early.
+```text
+_cmd_logstart  --->  _getcd
+```
 
-And `call sequence` wasn't the only one. The *exact* and *topology* matchers used the exact same broken lookup.
+We're inside `_getcd`, looking for the instruction that calls `_cmd_logstart`. We could be here a while.
 
-So I fixed all three: stop feeding a caller pair when walking *up*, and drop candidates whose call instruction is missing when walking *down*. Six failing tests became nine passing tests. Then I benchmarked all four truth-file fixtures (1,098 known pairs) with name matching turned off, ten times in a row:
+[BinDiff walks the call graph in both directions](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/differ.cc#L271-L306). Given a matched function it tries to pair up its callees and then its callers. The call position lookup only makes sense going down. Going up, every one of those lookups failed.
+
+So how did I get two perfectly good matches out of this? The candidates came out of [a set ordered by address](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/flow_graph.h#L264-L270). With all four positions tied, the sequence matcher numbered the callers on each side starting at zero. GCC and LCC happened to lay them out in the same order.
+
+And once `_cmd_logstart` matched, the exact matcher had a *real* call to work with. Both versions call `_StartLog` at `(1, 5)`.
+
+I ran it again with one change. I made the sequence matcher sit out `_getcd` alone. All three of those pairs disappeared. `_cmd_system` was still missing.
+
+The next entry in the log explained `_cmd_system`. At `_exit` we had two callers left on the GCC side and eight on the LCC side, all at `(65535,65535)`. Pairing them in address order gave me this.
+
+```text
+GCC caller         LCC caller
+_cmd_logstop       _cmd_pwd
+_cmd_system        _cmd_info
+```
+
+`_cmd_system` was fifth on the LCC side. We'd run out of GCC three functions ago.
+
+Of the nine new pairs, three agree with the file, five contradict a known pair and one I can't grade. I also lost one correct pair. That +2 looked a lot better before I looked at the diff.
+
+I'd already disabled the sequence variant. Unfortunately, the *exact* and *topology* variants use the same lookup.
+
+Here's a smaller test. Compare the GCC build with itself, seed the diff with `_StartLog` and enable just one of the three algorithms at a time.
+
+```text
+_cmd_logstart  →  _StartLog  →  0x405f60
+                  ^^^^^^^^^
+                  you are here
+```
+
+There's an instruction in `_StartLog` that calls `0x405f60`. There isn't one that calls `_cmd_logstart`. All three algorithms happily matched both.
+
+I restricted call position matching to the walk down the graph and excluded missing positions before numbering the candidates. For each algorithm I tested the outgoing call, the incoming call and two missing positions. Six of the nine tests failed before the change. All nine passed afterwards.
+
+I ran all four test cases with answer keys (1,098 known pairs), ten times each with name matching disabled. I expected to be able to throw away nine copies of the results.
 
 ```text
 Name matching off          Right       Wrong
@@ -234,11 +307,11 @@ Name matching off          Right       Wrong
 Fixed                    650–652     195–197
 ```
 
-Stare at that hyphen: **`650–652`.** Same binary. Same inputs. Same flags. Nine times `libssl` scored 403. Once it scored 405.
+That range in the second row is a problem. Nine times I got 403 right on libssl. Once I got 405. Same files, same executable, same options.
 
-## My own bug, and the byte I threw away
+## Two functions that kept trading places
 
-I diffed the two runs. Out of 534 matches, exactly two functions had traded places:
+I saved a 403 run and a 405 run. Both had 534 matches. The entire diff fits in two lines.
 
 ```text
                             403          405
@@ -246,7 +319,7 @@ SSL_CTX_add_client_CA       0x2e060      0x2e100
 SSL_add_client_CA           0x2e100      0x2e060
 ```
 
-Who did it? **Me.** My neighbor-assignment solver was staring at this 2×2 matrix:
+These two had traded places in the assignment pass I'd added. I dumped the scores going into the solver and put the names back in for readability.
 
 ```text
                           SSL_add_client_CA   SSL_CTX_add_client_CA
@@ -254,11 +327,19 @@ SSL_CTX_add_client_CA     4.455357142857143   4.455357142857143
 SSL_add_client_CA         4.455357142857143   4.455357142857143
 ```
 
-Not rounded. Bit-for-bit identical. I had [sorted the columns](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_neighbour_assignment.cc#L344-L377) and left the [rows in hash-table iteration order](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_neighbour_assignment.cc#L115-L134). Every fresh process flipped a coin. Sorting both axes by address made all 16 configurations × 10 runs byte-for-byte deterministic. It also made `libssl` *reliably* wrong (`403`, not `405`).
+That's the full precision of the scores. Swap the rows and you have exactly the same matrix. Swap the functions attached to the rows and you've just lost two matches.
 
-<!-- GIF TODO: Short loop comparing the two GCC builds of SSL_CTX_add_client_CA and SSL_add_client_CA highlighting the 0xa0 vs 0xec struct offsets after all 5 callees tie. -->
+I'd carefully [sorted the columns](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_neighbour_assignment.cc#L344-L377) by address. For the [rows](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/function_neighbour_assignment.cc#L115-L134) I'd used the iteration order of a hash table.
 
-Opening both functions settled it in two seconds. Same five callees, zero callers. The call graph had nothing left to say. Then I read one `mov` from each:
+My first regression test compared the files eight times and passed against the broken code. Starting a fresh process for each comparison got libssl to fail on the third try. `insider` failed on the second. I'd missed that one entirely because the number of correct answers stayed the same.
+
+I sorted both axes by function address and ran each of the four fixtures ten times with each combination of name matching and sequence matching. This time I compared every address pair, including the ones missing from the answer key.
+
+All ten runs agreed for each of the 16 configurations. With names and sequence off I got 403 on libssl ten times in a row. I'd made the two functions reliably wrong.
+
+## The operand I threw away
+
+Both functions call `X509_get_subject_name`, `X509_NAME_dup`, `sk_push`, `sk_new_null` and `X509_NAME_free`. Neither has a caller in either export. Looking at the disassembly, though, I'd be surprised if you had any trouble matching them.
 
 ```nasm
 ; GCC 4.3.3
@@ -270,13 +351,51 @@ mov eax, [ebx + 0xec]
 mov eax, [ebx + 0xa0]
 ```
 
-[BinExport had already gone to the trouble](https://github.com/google/binexport/blob/main/binexport2.proto#L171-L191) of writing out the operand expression tree. By the time it reached my solver, I had stripped all four instructions down to [`mov`](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/flow_graph.cc#L306-L317).
+<figure data-bindiff-demo style="margin: 1.5em 0">
+  <a href="/media/images/bindiff-offsets.gif"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-offsets.png">
+    <img src="/media/images/bindiff-offsets.gif" width="960" height="312" style="max-width:100%;height:auto" alt="Address order swaps the two functions. Following 0xa0 and 0xec instead crosses the rows and recovers both names.">
+  </picture></a>
+  <figcaption><button type="button" hidden>Show still</button> The two libssl builds in address order. Each function uses its field offset three times.</figcaption>
+</figure>
 
-Keeping one strict tie-breaker—a positive `[register + constant]` offset appearing in at least two distinct instructions, skipping stack/frame registers and refusing ambiguous functions—only fires when the entire matrix is flat and the offsets form a 1-to-1 bijection. With names off, total accuracy climbed from `650/197` to **`652/195`**, and nothing else in 188 runs moved a hair.
+Each function uses its offset three times. `SSL_CTX_add_client_CA` uses `0xa0` in both builds. `SSL_add_client_CA` uses `0xec`. BinExport had gone to the trouble of [writing out the expression tree for each operand](https://github.com/google/binexport/blob/main/binexport2.proto#L171-L191). By the time I got to my assignment solver I'd managed to reduce all four of those instructions to [`mov`](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/flow_graph.cc#L306-L317).
+
+I kept one more number per function. If I see the same positive offset in two different instructions of the form `[register + constant]`, I keep it if it fits in 16 bits. If I see a second distinct qualifying offset I throw the whole thing out. I skip common stack and frame registers, relocations and named constants. I'm quite happy for two compilers to disagree about where to put a local variable.
+
+I only use that number when I've got the same number of candidates on both sides and every entry in the matrix is equal. The offsets have to pair everybody up exactly once. If they can't, we're back to address order.
+
+I had the distinct advantage of having looked up both answers before I wrote the test. So I changed the operands in temporary copies of the exports. I left the instruction bytes, function names and addresses alone.
+
+```text
+Left offsets   Right offsets   Partner for 0x30cd0
+0xa0  0xec     0xec  0xa0      0x2e100
+0x30  0x58     0x58  0x30      0x2e100
+0x30  0x58     0x30  0x58      0x2e060
+0x30  0x58     0x30  0x30      0x2e060
+0x30  0x58     0x58  0x00      0x2e060
+```
+
+The last row is worth a look. Even though `0x58` occurs on both sides, the other field is missing. The whole group falls back to address order.
+
+Back to the unmodified files. With name matching off, libssl went from 403 right and 131 wrong to 405 right and 129 wrong. Still 534 matches. This time the test checks both addresses against the answer key.
+
+```text
+All four fixtures       Before          After
+                       Right  Wrong    Right  Wrong
+Defaults                1077      8     1077      8
+Defaults + sequence     1077      9     1077      9
+Names off                650    197      652    195
+Names off + sequence     647    206      649    204
+```
+
+I compared the actual lists from all 188 successful runs with the ones I'd saved before the change. The only two functions that changed partners were these two, and only with name matching off. All six big comparisons produced the same pairs as before. One self-comparison export, `fixtures/self-diff/insider.BinExport`, failed to parse.
+
+I'd be a little careful extrapolating from two functions in the same version of the same library. Change the layout of either structure and those offsets can move. Swap two fields and I've just shown you exactly how to fool it.
 
 ## The algorithm that matched nothing
 
-At this point I thought I had BinDiff figured out. Then I ran the two Mydoom exports in 8.4.0 through **Default** and **Experimental** (which adds three algorithms).
+I ran the two Mydoom exports in 8.4.0 through **Default** and **Experimental** (which adds three algorithms).
 
 Both returned 245 matches. I nearly closed the window.
 
@@ -286,28 +405,60 @@ Default           245                  239                0x404db0
 Experimental      245                  240                0x406d70
 ```
 
-One function moved—to the right answer. Which of the three new algorithms got credit? **None of them.** Old faithful `function: address sequence` did.
+The [answer key](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/fixtures/mydoom/Mydoom-vc_orig_vs_Mydoom-vc_optz.truth) has `0x406d70`. I expected to see one of the three new algorithms credited with finding it. Both runs credited `function: address sequence`, which had been there all along.
 
 <figure>
   <a href="/media/images/bindiff-algorithms.png"><img src="/media/images/bindiff-algorithms.png" width="1150" height="790" style="max-width: 100%; height: auto" alt="BinDiff's algorithm settings in IDA showing the matching order, pairs, time and calls for each step."></a>
   <figcaption>I can sort by time to see where the run went. The priority column tells me the order the algorithms actually ran in.</figcaption>
 </figure>
 
-I dropped down to Python with the [8.4.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.4.0) and added one experimental algorithm at a time. The culprit was `function: code similarity`. Here are its stats:
+To play with the order of the algorithms I switched to the [8.4.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.4.0). The presets and the stats in that dialog are available from Python, so I could script the experiment.
+
+```python
+from bindiff import BinDiffDatabase
+from bindiff.headless import run_headless
+from bindiff.matching import preset_config
+from ida_plugin.diff_runner import worker_arguments
+
+def compare(primary, secondary, output, config):
+    args = worker_arguments(primary, secondary, output, matching_config=config)
+    result = run_headless(args, timeout=3600)
+    if not result.ok:
+        raise RuntimeError(result.message)
+    with BinDiffDatabase.open(str(output)) as db:
+        return db.algorithm_statistics()
+
+stats = compare("fixtures/mydoom/Mydoom-vc_orig.BinExport",
+                "fixtures/mydoom/Mydoom-vc_optz.BinExport",
+                "experimental.BinDiff", preset_config("Experimental"))
+print(stats["function: code similarity"])
+```
 
 ```text
 {'matches': 0, 'share': 0.0, 'time': 0.085551, 'calls': 86}
 ```
 
-**86 calls. 86 microseconds. Zero matches.**
+86 calls, about 86 microseconds of its own time, no matches. The timer pauses when the algorithm calls another matcher.
 
-Put it one line *before* `address sequence`: you reproduce **Experimental** (`240/245`, `address sequence` called 126 times). Move it one line *after*: you reproduce **Default** (`239/245`, `address sequence` called 45 times).
+I took the default list and added just `function: code similarity`. For the second run I moved it down one row.
+
+```text
+Code similarity    Pairs it got credit for    Calls to address sequence    In the answer key
+Before                                   0                          126                  240
+After                                    0                           45                  239
+```
+
+I checked every address pair. Put code similarity before address sequence and I get Experimental. Put it after and I get Default.
+
+There's a small detail I should probably mention here. Both binaries are 32-bit x86. In 8.4.0 [code similarity needs a position-independent hash](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/function_code_similarity.cc#L49-L53) and [we only generate those for AArch64](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/position_independent.h#L62-L98).
 
 Mydoom is 32-bit x86. In 8.4.0, [code similarity requires a position-independent hash](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/function_code_similarity.cc#L49-L53) that [we only generate for AArch64](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/position_independent.h#L62-L98). It literally *cannot* match anything in an x86 binary.
 
-So it was acting as a **funnel.**
+### The callers of GetProcessHeap
 
-BinDiff had already paired `HeapFree` and `GetProcessHeap` by name. When it walks backwards to match their callers, it hands a tiny subgroup of unmatched callers to `code similarity`. On x86, `code similarity` matches nobody and [forwards the leftover subgroup](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/function_code_similarity.cc#L232-L253) to the next algorithm in line:
+I added a print statement [on the way out of the matcher](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/function_code_similarity.cc#L232-L253). BinDiff had already paired up `HeapFree` and `GetProcessHeap` by name. It could now [work backwards from each one](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/differ.cc#L310-L328) and try to match the functions that call it.
+
+Code similarity gets the two lists of callers and passes whatever it couldn't match to the next algorithm. On x86 that's the entire list. I numbered the handoffs and grepped for `0x401cf0`. The numbers in parentheses are instruction counts.
 
 ```text
                           Original          Optimized
@@ -318,58 +469,146 @@ BinDiff had already paired `HeapFree` and `GetProcessHeap` by name. When it walk
                           0x401cf0 (21)     0x406d70 (20)
 ```
 
-Address sequence [sorts each side by size](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/function_address_sequence.cc#L46-L70) and compares first-to-first, second-to-second. In group 19, `21` hits `95` and fails. In group 20, `80` and `95` fail the same check—**putting `21` and `20` both in second place.** Same MD index (`0.32858757874882794`). Match! The 80-instruction function saved the 21-instruction function just by standing in front of it.
+In group 19 I'd have picked the 21 and the 20. Address sequence [sorts each list by size](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/function_address_sequence.cc#L46-L70) and compares the entries in order. It tries 21 against 95, the [graph shape check](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/call_graph.cc#L415-L428) fails and we've run out of functions on the left.
 
-Without that handoff, `address sequence` runs on the *whole program* (16 functions vs. 20), where `0x401cf0` lands 13th and gets paired with the wrong 39-instruction function (`0x404db0`). Skip handoff #20 alone and the right match vanishes.
+In group 20, 80 and 95 fail the same check. Now 21 and 20 are both second, their MD indices agree and we have a match. The entire contribution of the 80-instruction function was to stand in line.
 
-And how does `code similarity` even know it's looking at a subgroup instead of the whole program?
+Without that handoff, address sequence [starts with the whole program](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/differ.cc#L269-L288). At this point there were 16 eligible functions left on one side and 20 on the other. `0x401cf0` was thirteenth. Thirteenth on the right was `0x404db0` with 39 instructions. The function I wanted was sixteenth.
+
+All three functions have the same MD index, `0.32858757874882794`. The [extra check on the instructions](https://github.com/mahmoudimus/bindiff-ng/blob/v8.4.0/match/call_graph.cc#L415-L423) got `-1` for “unavailable” and let both candidates through in their respective runs. By the time the default run got around to looking at callers of `GetProcessHeap`, `0x401cf0` was taken.
+
+I changed one line in the trace to skip a single handoff and ran the same two files again.
+
+```text
+Skip nothing            0x401cf0 → 0x406d70
+Skip only number 19     0x401cf0 → 0x406d70
+Skip only number 20     0x401cf0 → 0x404db0
+```
+
+This put a bit of a damper on my plans to prune the list of matching algorithms based on the profiler.
+
+I added two Python tests. One checks that code similarity gets zero pairs in both positions and that address sequence gets called more often in the first. The other checks the complete sets of pairs against the defaults and who got credit for the one that moved. Reversing the order broke both tests.
+
+The C++ test is a little ridiculous. I made a program with one function on each side and passed both lists to the matcher. Then I made copies of the lists and passed those in. It ignored the originals and forwarded the copies to address sequence, which matched them.
+
+Here's how it knows it's looking at a subgroup.
 
 ```cpp
 const bool handed_a_group =
     &flow_graphs_1 != &context.primary_flow_graphs_;
 ```
 
-It compares the **memory addresses of the two containers.**
+It's comparing the addresses of the containers. You can make a subgroup of the entire program by copying it.
 
-So much for a "disable algorithms with zero matches" button. Across 30 benchmark combinations, inserting this zero-match step before `address sequence` changed **16 out of 30** diffs. On the four truth-file fixtures with names off, accuracy jumped from `652/195` to **`661/183`**. On the six big real-world binaries, 3,478 pairs disappeared and 3,373 new ones replaced them (`37,450 → 37,345`).
+Across 30 combinations of inputs and settings, putting code similarity before address sequence changed 16 diffs. Putting it after reproduced the default pairs all 30 times. With names off, the four labeled fixtures went from 652 correct and 195 wrong to 661 correct and 183 wrong. On the six larger comparisons with the other defaults, 3,478 pairs disappeared and 3,373 appeared. I have no answer key for those.
 
-In [8.5.1](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.5.1), I stopped hiding that behavior behind an AArch64 matcher. I added a **Downstream** column so you can filter `matches:0 downstream:>0` and immediately catch every "zero-match" step that's quietly steering the run.
+## Counting the assists
+
+I added a **Downstream** column to the dialog. The first query I ran was `matches:0 downstream:>0`.
 
 <figure>
   <a href="/media/images/bindiff-downstream.png"><img src="/media/images/bindiff-downstream.png" width="1270" height="840" style="max-width: 100%; height: auto" alt="The Matching algorithms dialog in IDA filtered to six function steps with zero direct matches and positive downstream counts. Code similarity shows five downstream."></a>
-  <figcaption>Six function matchers and one basic block matcher survived the filter. I'd only been picking on one of them.</figcaption>
+  <figcaption>Six function matchers and one basic block matcher survived the filter. I'd been picking on one of them.</figcaption>
 </figure>
 
-<!-- GIF TODO: Quick capture toggling 'function: subgroup forwarding' above address sequence and 'Forward unmatched subgroups' off on code similarity in the 8.5.1 dialog. -->
+On Mydoom, address sequence found five pairs while code similarity was on the call stack. They're counted under **Matches** for address sequence and **Downstream** for code similarity. One function changed partners.
 
-And I made the handoff explicit: **`function: subgroup forwarding`**, plus a **Forward unmatched subgroups** checkbox (`forward_subgroups=False` in Python). Running forwarding *alone* reproduced every single address pair across all 30 x86 comparisons. Leaving `code similarity` in place with forwarding turned *off* cratered `libssl` (names off) from **413 to 318** correct matches, because it swallowed the handoffs instead of passing them along.
+On GCC vs. LCC I got 17 downstream matches. Removing the step gave me exactly the same 105 pairs. All 17 would have been found anyway.
 
-## The echo chamber
+I wanted to try passing those little groups around without having to enable an AArch64 matcher on an x86 binary. That's now a separate matching step. In **Default**, search for `name:subgroup` and check **function: subgroup forwarding**. It goes just above address sequence. You can move it above any other step you'd like to try on smaller groups.
 
-Which brings us right back to **Port 17 names + comments.**
+<figure data-bindiff-demo style="margin: 1.5em 0">
+  <a href="/media/images/bindiff-forwarding.gif"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-forwarding.png">
+    <img src="/media/images/bindiff-forwarding.gif" width="1150" height="790" style="max-width:100%;height:auto" alt="Default with subgroup forwarding enabled above address sequence, then Experimental with Forward unmatched subgroups switched off.">
+  </picture></a>
+  <figcaption><button type="button" hidden>Show still</button> Two separate experiments in the 8.5.1 Qt dialog. Start with Default for the first and Experimental for the second.</figcaption>
+</figure>
 
-One bad match doesn't stop at one bad name. When BinDiff pairs two basic blocks that each make two calls, it [pairs the call targets in order](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/match/call_graph.cc#L206-L235) and recurses straight into them. (In BinDiff-NG we skip that if the shorter function has less than half the instructions of the longer one—great, unless both functions are a single `jmp`.)
+Here's the Python equivalent using `compare` from earlier. I rebuilt the extension for this experiment. You can use the [8.5.1 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.5.1). These controls didn't exist in 8.4.0.
 
-The real trap springs *next time*. Click **Port name** on `_cexit` ↔ `_free`, and on the next export *both* binaries have a function called `_free`. Guess who gets first crack at matching them?
+```python
+from bindiff.matching import SUBGROUP_FORWARDING, preset_config
 
-[Name hash matching.](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/bindiff.json)
+config = preset_config("Default")
+steps = config["function_matching"]
+i = next(i for i, s in enumerate(steps) if s["name"] == "function: address sequence")
+steps.insert(i, {"name": SUBGROUP_FORWARDING, "confidence": 0.0})
+stats = compare("fixtures/mydoom/Mydoom-vc_orig.BinExport",
+                "fixtures/mydoom/Mydoom-vc_optz.BinExport",
+                "forward.BinDiff", config)
+row = stats[SUBGROUP_FORWARDING]
+print(row["matches"], row["downstream"])
+```
 
-> **Me:** Are you sure this is `_free`?<br>
-> **BinDiff:** That's what you called it.
+```text
+0 5
+```
 
-You just manufactured the evidence for your own mistake.
+There's a checkbox below the table for the opposite experiment. Leave code similarity in place and uncheck **Forward unmatched subgroups**. In Python that's `step["forward_subgroups"] = False` on the code similarity entry. Leave the key out and you get the old behavior.
 
-That's why **Compare again** in [8.2.0](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.2.0) tracks provenance. It lets you [carry forward the pairs you verified, set by hand, or ported](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/bindiff/rediff.py)—while keeping the marks attached, so you never confuse something you actually reversed with an old guess you accidentally echoed forward.
+I wrote a test asserting that disabling forwarding on x86 would give me the default results.
 
-I started out wanting to know what I called a function last time. It turns out there is a much more important question:
+```text
+Mydoom                                  Pairs    In the answer key
+Default                                   245                  239
+Add code similarity                       245                  240
+Add code similarity, forwarding off       242                  236
+Add just the forwarding step              245                  240
+```
 
-*Did I figure that out, or did I copy it from myself?*
+I'd forgotten that code similarity can *receive* a group too. Remove the algorithm and the previous step can pass the group straight to address sequence. Leave it in with forwarding disabled and the group stops there. My test was off by three pairs.
+
+I ran the same four experiments on the other fixtures. Here's how many of the 1,098 known pairs I recovered. The last three columns each add one step just before address sequence.
+
+```text
+                         Default    Similarity    Similarity    Forwarding
+                                    + forward     alone         alone
+Names on                   1,077         1,078         1,074         1,078
+Names on  + call seq.      1,077         1,077         1,074         1,077
+Names off                    652           661           565           661
+Names off + call seq.        649           657           564           657
+```
+
+I went looking for the missing 96 in that third row. In libssl alone I went from 413 correct pairs to 318. Mydoom lost four more. Insider picked up two and minievil picked up one.
+
+The two columns with identical numbers also had identical address pairs. That held for every one of the 30 comparisons, including the six big ones with both settings of the call sequence switch. I checked the default and combined runs against my saved 8.4.0 results too. Every pair lined up. All the readable fixtures here are x86. I'd expect the two columns to part company on AArch64, where code similarity has some actual code to compare.
+
+On the six big comparisons with the other settings at their defaults I got 14,884 downstream matches. The total went from 37,450 to 37,345. I can count how often a matcher had a hand in a pair. I still have to run the experiment twice to find out what would've happened without it.
+
+## The second time I run BinDiff
+
+There's a reason I'm so fussy about a handful of bad matches. Suppose we've matched two basic blocks containing these calls.
+
+```text
+Old build              New build
+call parse_header      call sub_4100
+call log_error         call sub_5800
+```
+
+I'd probably open `sub_4100` and see if it parses a header. [BinDiff pairs the targets in order](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/match/call_graph.cc#L206-L235) if they're available. It then matches basic blocks inside those functions and calls the same routine again.
+
+If `parse_header` is 300 instructions long and `sub_4100` is twelve, I'd like to account for the other 288 instructions before we start naming the children. In [BinDiff-NG](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/match/call_graph.cc#L213-L229) we skip this pairing if the shorter function has less than half as many instructions as the longer one. If either count is unknown we let it through.
+
+Of course, both of our import thunks are exactly the same length.
+
+Suppose I go back to the list of 17 replacements, select `_cexit` and click **Port name**. The next time I export the two databases there's a function called `_free` in each of them. Here's the [first function matcher in the config](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/bindiff.json).
+
+```text
+function: name hash matching
+```
+
+I can now get a match by name confirming that I was right to copy the name over in the first place.
+
+This is why I wanted **Compare again** to [remember which pairs I verified, matched by hand or ported through](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/bindiff/rediff.py). I can use those pairs as starting points for the next diff and still see which ones I've had a hand in. That's been in the plugin since [8.2.0](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.2.0).
+
+Six months from now, when I see `_free`, I'd quite like to know whether I spent an afternoon figuring that out or clicked a button.
 
 ---
 
 ### Reproduce any of this
 
-Every script, CSV, and patch from these experiments is still right here:
+Run the scripts from the repository root. The sample exports are included. To compare binaries or IDA databases directly, you’ll need IDA Pro, a Python interpreter that can import <code>idapro</code> and the BinExport plugin. The worker gets its own matching settings for each run.
 
 - **One-jump & `call sequence` (v8.2.0):** [bindiff-one-jump.py](/media/files/bindiff-one-jump.py)
 - **Call-site caller/callee fix:** [bindiff-callers.patch](/media/files/bindiff-callers.patch) · [bindiff-callers.py](/media/files/bindiff-callers.py) · [bindiff-callers.csv](/media/files/bindiff-callers.csv)
