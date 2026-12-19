@@ -201,15 +201,16 @@ h1:first-child, h2:first-child { margin-top: 0; }
 
 .article-body blockquote {
   border-left: 3px solid var(--accent); padding: .2rem 0 .2rem 1.4rem;
-  color: var(--text-muted); font-family: var(--font-serif); font-style: italic;
+  color: var(--text-muted); font-family: var(--font-body); font-style: italic;
   font-size: var(--text-lg);
 }
 .article-body img { border-radius: var(--radius); margin: 2rem auto; border: 1px solid var(--border); }
 .article-body h2 { padding-top: .4rem; scroll-margin-top: 5.5rem; position: relative; }
 
-/* inline code + blocks (Lilex) */
+/* Highlighted blocks can contain spans directly inside pre. */
+pre, code, kbd, samp { font-family: var(--font-code); }
 .article-body code, .post-card code, code {
-  font-family: var(--font-mono); font-size: .9em;
+  font-size: .9em;
   background: var(--code-bg); border: 1px solid var(--border);
   border-radius: 5px; padding: .12em .38em;
 }

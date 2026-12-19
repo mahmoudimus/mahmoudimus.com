@@ -1,8 +1,7 @@
 /* ============================================================================
    zed theme — design tokens
    Fonts + color/space/type scale ported from zed.dev's design system.
-   Fonts: Bricolage Grotesque (display), iA Writer Quattro (body), IBM Plex
-   Serif (display + body serif), Lilex (mono). Self-hosted woff2 in ../fonts/.
+   Geist for prose, Paper Mono for code, Lilex for metadata. Self-hosted in ../fonts/.
    ========================================================================== */
 
 /* ---- Fonts -------------------------------------------------------------- */
@@ -20,14 +19,12 @@
     U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
     U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
-@font-face { font-family: writer; font-weight: 400; font-style: normal;
-  font-display: swap; src: url("../fonts/writer-regular.woff2") format("woff2"); }
-@font-face { font-family: writer; font-weight: 400; font-style: italic;
-  font-display: swap; src: url("../fonts/writer-italic.woff2") format("woff2"); }
-@font-face { font-family: writer; font-weight: 700; font-style: normal;
-  font-display: swap; src: url("../fonts/writer-bold.woff2") format("woff2"); }
-@font-face { font-family: writer; font-weight: 700; font-style: italic;
-  font-display: swap; src: url("../fonts/writer-bold-italic.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-weight: 100 900; font-style: normal;
+  font-display: swap; src: url("../fonts/Geist.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-weight: 100 900; font-style: italic;
+  font-display: swap; src: url("../fonts/Geist-Italic.woff2") format("woff2"); }
+@font-face { font-family: "Paper Mono"; font-weight: 100 800; font-style: normal;
+  font-display: swap; src: url("../fonts/PaperMono.woff2") format("woff2"); }
 
 /* Faustina — open-source (SIL OFL) variable serif (weights 400..700) with true
    italics; the display/accent serif. plex-serif stays as the fallback. */
@@ -45,7 +42,8 @@
 /* ---- Tokens (shared) ---------------------------------------------------- */
 :root {
   --font-display: bricolage, "Helvetica Neue", Arial, sans-serif;
-  --font-body: writer, ui-monospace, "SF Mono", Menlo, monospace;
+  --font-body: Geist, system-ui, sans-serif;
+  --font-code: "Paper Mono", var(--font-mono);
   --font-serif: faustina, "plex-serif", Georgia, serif;
   --font-sans: "plex-sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: lilex, ui-monospace, "SF Mono", Menlo, Consolas, monospace;
