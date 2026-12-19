@@ -20,19 +20,3 @@ for (const figure of document.querySelectorAll("[data-bindiff-jump]")) {
   update();
   slider.disabled = false;
 }
-
-// Keep a still frame handy when the reader wants to check the numbers.
-for (const figure of document.querySelectorAll("[data-bindiff-demo]")) {
-  const picture = figure.querySelector("picture");
-  const source = picture.querySelector("source");
-  const button = figure.querySelector("button");
-  const reduced = window.matchMedia(source.media);
-  function showStill(still) {
-    source.media = still ? "all" : "not all";
-    button.textContent = still ? "Play GIF" : "Show still";
-  }
-  showStill(reduced.matches);
-  button.hidden = false;
-  button.addEventListener("click", () => showStill(source.media !== "all"));
-  reduced.addEventListener("change", () => showStill(reduced.matches));
-}

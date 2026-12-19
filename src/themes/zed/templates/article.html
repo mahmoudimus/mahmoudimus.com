@@ -24,7 +24,8 @@
 
       <div class="article-body">
         {{ article.content }}
-        {% if article.bindiffviz %}<script defer src="/media/files/bindiff-one-jump.js"></script>{% endif %}
+        {% if 'data-gif' in article.content %}<script defer src="{{ SITEURL }}/theme/js/gif-player.js?v={{ ASSET_VERSION }}"></script>{% endif %}
+        {% if article.bindiffviz %}<script defer src="/media/files/bindiff-one-jump.js?v={{ ASSET_VERSION }}"></script>{% endif %}
       </div>
 
       {% if article.tags %}

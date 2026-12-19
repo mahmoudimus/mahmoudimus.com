@@ -942,3 +942,30 @@ body.drawer-open .mobile-drawer { transform: translateY(0); }
     flex-direction: row; align-items: center; justify-content: space-between;
   }
 }
+
+/* Linked GIFs retain a readable still when reduced motion is requested. */
+.article-body figure[data-gif] { margin: 1.5rem 0; text-align: center; }
+.article-body figure[data-gif] img { display: block; margin: 0 auto; }
+.article-body figure[data-gif] figcaption {
+  margin: .4rem auto 0;
+  font: .75rem/1.45 var(--font-sans);
+  color: var(--text-muted);
+}
+.article-body figure[data-gif] figcaption a { color: inherit; font: inherit; }
+.gif-frame { position: relative; width: fit-content; max-width: 100%; margin: auto; }
+.gif-frame a, .gif-frame picture { display: block; }
+.gif-frame button {
+  position: absolute; right: .5rem; bottom: .5rem;
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border: 1px solid #ffffff70; border-radius: 50%; padding: 0;
+  color: white; background: #10141cdb; cursor: pointer;
+  opacity: 0; pointer-events: none;
+}
+.gif-frame:is(:focus-within, [data-open]) button { opacity: 1; pointer-events: auto; }
+.gif-frame button:focus-visible { outline: 2px solid currentColor; box-shadow: 0 0 0 5px #111; }
+@media (hover: hover) {
+  .gif-frame:hover button { opacity: 1; pointer-events: auto; }
+}
+@media (pointer: coarse) {
+  .gif-frame button { width: 44px; height: 44px; }
+}

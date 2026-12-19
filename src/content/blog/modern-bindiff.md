@@ -42,24 +42,24 @@ Here's what you get to interact with while the original BinDiff plugin is doing 
 
 I'd like to take this opportunity to follow a couple of cross references.
 
-<figure data-bindiff-demo style="text-align:center">
+<figure data-gif>
   <a href="https://giphy.com/gifs/pFZTlrO0MV6LoWSDXd"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://media.giphy.com/media/pFZTlrO0MV6LoWSDXd/giphy_s.gif">
     <img loading="lazy" referrerpolicy="no-referrer" src="https://media.giphy.com/media/pFZTlrO0MV6LoWSDXd/giphy.gif" style="max-width:100%;height:auto" alt="Mr. Bean checks his watch in an empty field.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> <a href="https://giphy.com/gifs/pFZTlrO0MV6LoWSDXd">Mr. Bean on GIPHY</a></figcaption>
+  <figcaption><a href="https://giphy.com/gifs/pFZTlrO0MV6LoWSDXd">Mr. Bean on GIPHY</a></figcaption>
 </figure>
 
 What irritated me about this was that by the time [that dialog comes up](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/main_plugin.cc#L442), BinExport has already finished exporting both databases. BinDiff is reading two files off disk and comparing them. What does it need my copy of IDA for?
 
 So I moved the comparison into a worker process. The progress indicator lives in a dock in IDA. I can close it, carry on working, come back and look at the results. I can even cancel partway through matching and look at the matches I have so far.
 
-<figure data-bindiff-demo style="margin: 1.5em 0">
+<figure data-gif>
   <a href="/media/images/bindiff-progress.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-progress.png">
     <img src="/media/images/bindiff-progress.gif" width="850" height="80" style="max-width:100%;height:auto" alt="The BinDiff-NG progress bar and Cancel button inside the workbench.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> The actual 8.5.1 Qt widget running outside IDA with simulated progress. The rest of IDA stays usable.</figcaption>
+  <figcaption>BinDiff-NG 8.5.1 progress widget, running outside IDA with simulated progress.</figcaption>
 </figure>
 
 I spent considerably more time on what happens when it finishes.
@@ -84,12 +84,12 @@ changed:graph sim:>=0.9
 
 Apparently my idea of "pretty similar" was a little optimistic.
 
-<figure data-bindiff-demo style="margin: 1.5em 0">
+<figure data-gif>
   <a href="/media/images/bindiff-search.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-search.png">
     <img src="/media/images/bindiff-search.gif" width="1060" height="233" style="max-width: 100%; height: auto" alt="The table goes from 108 matches to 79 changed graphs. A similarity floor of 0.9 leaves none. Lowering it to 0.7 reveals five.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> The same two files throughout. I changed a 9 to a 7.</figcaption>
+  <figcaption>The same two files throughout. I changed a 9 to a 7.</figcaption>
 </figure>
 
 Changing `0.9` to `0.7` gets me five functions, including `_xor` and `_MD5Transform`. With **Follow selection** on, I can arrow down those five rows and IDA follows along. For this I only draw [the graph on the IDA side](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/python/ida_plugin/panels.py#L651-L710) and color the basic blocks according to what matched. To see what BinDiff managed to match by name I can replace the whole query with `found-by:name`.
@@ -100,12 +100,12 @@ There's no column for that in a BinDiff database. I might have renamed a functio
 
 Watch the button at the bottom right as I narrow this down to `_cexit`.
 
-<figure data-bindiff-demo style="margin: 1.5em 0">
+<figure data-gif>
   <a href="/media/images/bindiff-review.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-review.png">
     <img src="/media/images/bindiff-review.gif" width="1060" height="308" style="max-width: 100%; height: auto" alt="Filtering with sim:1 leaves 17 potential replacements. Review selects them. Adding _cexit narrows the list to a single proposed rename to _free.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> These are the plugin's Qt widgets running outside IDA on the sample data. Click any GIF to enlarge it.</figcaption>
+  <figcaption>Import preview on the sample data, using the plugin’s Qt widgets outside IDA.</figcaption>
 </figure>
 
 At the default thresholds, 16 names would fill in blanks and 18 would replace existing names. If I insist on a similarity of 1.00 (`sim:1`), I'm left with 17 replacements and **none** of the blanks.
@@ -126,12 +126,12 @@ They're import thunks. In both cases the entire function consists of an indirect
 
 As far as [the similarity calculation](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/differ.cc#L523-L558) is concerned, we matched one basic block out of one and one instruction out of one on both sides. There's a special case for that. Return 1.0.
 
-<figure data-bindiff-demo style="text-align:center">
+<figure data-gif>
   <a href="https://giphy.com/gifs/9mtE009hcWPOesk8C4"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://media.giphy.com/media/9mtE009hcWPOesk8C4/giphy_s.gif">
     <img loading="lazy" referrerpolicy="no-referrer" src="https://media.giphy.com/media/9mtE009hcWPOesk8C4/giphy.gif" style="max-width:100%;height:auto" alt="Pam comparing the pictures in The Office. They are the same picture.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> <a href="https://giphy.com/gifs/9mtE009hcWPOesk8C4">Tokkingheads on GIPHY</a></figcaption>
+  <figcaption><a href="https://giphy.com/gifs/9mtE009hcWPOesk8C4">Tokkingheads on GIPHY</a></figcaption>
 </figure>
 
 At this point I could have gone through the other 16 rows in the UI. I have a long history of spending far more time automating this sort of thing than it would take me to click 16 times.
@@ -175,12 +175,12 @@ All 17 are single instruction matches. The same algorithm picked every one of th
 
 Take a look at the last frame of the match inspector. This is the version I wrote before I tried the little Python snippet above.
 
-<figure data-bindiff-demo style="margin: 1.5em 0">
+<figure data-gif>
   <a href="/media/images/bindiff-inspector.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-cexit.png">
     <img src="/media/images/bindiff-inspector.gif" width="479" height="633" style="max-width: 100%; height: auto" alt="The inspector switches from _xor to _MD5Transform to _free. The last pair has similarity 1.00, block coverage 0.62 and one matched block out of one.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> Use the still frame to take a closer look at the last pair.</figcaption>
+  <figcaption>The last pair has one matched block out of one. The inspector says 0.62.</figcaption>
 </figure>
 
 I appear to have matched 62% of a basic block. This is a fairly impressive feat given that there's only one instruction in it.
@@ -351,12 +351,12 @@ mov eax, [ebx + 0xec]
 mov eax, [ebx + 0xa0]
 ```
 
-<figure data-bindiff-demo style="margin: 1.5em 0">
+<figure data-gif>
   <a href="/media/images/bindiff-offsets.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-offsets.png">
     <img src="/media/images/bindiff-offsets.gif" width="960" height="312" style="max-width:100%;height:auto" alt="Address order swaps the two functions. Following 0xa0 and 0xec instead crosses the rows and recovers both names.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> The two libssl builds in address order. Each function uses its field offset three times.</figcaption>
+  <figcaption>The two libssl builds in address order. Each function uses its field offset three times.</figcaption>
 </figure>
 
 Each function uses its offset three times. `SSL_CTX_add_client_CA` uses `0xa0` in both builds. `SSL_add_client_CA` uses `0xec`. BinExport had gone to the trouble of [writing out the expression tree for each operand](https://github.com/google/binexport/blob/main/binexport2.proto#L171-L191). By the time I got to my assignment solver I'd managed to reduce all four of those instructions to [`mov`](https://github.com/mahmoudimus/bindiff-ng/blob/v8.2.0/flow_graph.cc#L306-L317).
@@ -517,12 +517,12 @@ On GCC vs. LCC I got 17 downstream matches. Removing the step gave me exactly th
 
 I wanted to try passing those little groups around without having to enable an AArch64 matcher on an x86 binary. That's now a separate matching step. In **Default**, search for `name:subgroup` and check **function: subgroup forwarding**. It goes just above address sequence. You can move it above any other step you'd like to try on smaller groups.
 
-<figure data-bindiff-demo style="margin: 1.5em 0">
+<figure data-gif>
   <a href="/media/images/bindiff-forwarding.gif"><picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="/media/images/bindiff-forwarding.png">
     <img src="/media/images/bindiff-forwarding.gif" width="1150" height="790" style="max-width:100%;height:auto" alt="Default with subgroup forwarding enabled above address sequence, then Experimental with Forward unmatched subgroups switched off.">
   </picture></a>
-  <figcaption><button type="button" hidden>Show still</button> Two separate experiments in the 8.5.1 Qt dialog. Start with Default for the first and Experimental for the second.</figcaption>
+  <figcaption>BinDiff-NG 8.5.1. Default with subgroup forwarding, then Experimental with forwarding disabled.</figcaption>
 </figure>
 
 Here's the Python equivalent using `compare` from earlier. I rebuilt the extension for this experiment. You can use the [8.5.1 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.5.1). These controls didn't exist in 8.4.0.
