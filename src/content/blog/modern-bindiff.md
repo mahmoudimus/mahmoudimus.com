@@ -162,16 +162,15 @@ The second line is another test. I selected three matches, removed them in one g
 
 **Fixed in the new import path.** Function names come straight out of the results database. The [comment reader caches its answer](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/controller.py#L478-L489) for the current export. That's the repeated read I wanted to get rid of in #3. I haven’t reproduced the day-long import of 3,000 names in [#39](https://github.com/google/bindiff/issues/39). A counter in Python can't tell me how long IDA will spend applying those edits.
 
-**Works in the test, still needs a trip through IDA.** The script exercises the plugin's session and database code. [#69](https://github.com/google/bindiff/issues/69) involves restarting IDA and checking the primary file hash. [#14](https://github.com/google/bindiff/issues/14) involves deleting several rows from a live chooser. Neither of those happens in this script. I'd want to do both before calling either one fixed.
+That script never restarts IDA. [#69](https://github.com/google/bindiff/issues/69) does. In 8.6.0, **Open result** checks the primary input hash. If it doesn't match, or the plugin can't verify it, the default answer to “open it anyway?” is **No**. I can also select several rows and **Unmatch** them. I'd still like a regression test that [deletes them in the live chooser](https://github.com/google/bindiff/issues/14), saves, restarts IDA and checks every surviving pair.
 
 **Things you can do today, with a few qualifications**
 
 * [Repeated exports (#17)](https://github.com/google/bindiff/issues/17). Export Tuesday once and reuse the file from Python. There's also an [optional service](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/bindiff/server.py) that stores exports by content hash and caches completed comparisons. Comparing Tuesday with a different build still takes a new diff. The IDA workbench still exports the open IDB.
 * [Graphs (#16)](https://github.com/google/bindiff/issues/16). As of 8.6.0 I can open both graphs in a browser and follow the selection back into IDA. I still haven't added a [font picker (#22)](https://github.com/google/bindiff/issues/22) to the Java UI.
-* [Variable names (#13)](https://github.com/google/bindiff/issues/13). We can [carry over stack variable names](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/controller.py#L456-L476) when the export has the name and we can match the instruction and operand. That leaves globals and locals we can't identify this way.
+* [Variable names (#13)](https://github.com/google/bindiff/issues/13). I can carry over stack names when the instruction and operand line up. For globals, [**Review global names**](https://github.com/mahmoudimus/bindiff-ng/blob/v8.6.0/python/ida_plugin/README.md) asks me about each rename. It takes two distinct matched instructions pointing at the same destination before I even get asked. Those renames aren't covered by the function name undo history.
 * [Missing exports (#52)](https://github.com/google/bindiff/issues/52). The plugin can help install BinExport. I haven't established why the Envoy export failed, so I wouldn't promise that installing it again would help.
-
-**Still on my list.** [Names without comments (#32)](https://github.com/google/bindiff/issues/32) ought to be a checkbox. We've got [the opposite option](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/bindiff_plugin.py#L289-L305), comments without names. The inspector can say *Port name* when it finds no comments. That's a description of what it found, which is a fairly lousy substitute for asking me what I want.
+* [Names without comments (#32)](https://github.com/google/bindiff/issues/32). I spent a paragraph in the first version of this post explaining why this ought to be a checkbox. It's a checkbox. Look for **Function names only** under **Ready to port**. I can also right-click a function and choose **Port function names only**.
 
 ## Where did the jump go?
 
@@ -728,7 +727,9 @@ Six months from now, when I see `_free`, I'd quite like to know whether I spent 
 
 ## Long live BinDiff
 
-Of all the things on that list, I'd start with reopening a saved diff against the right IDB and letting me pick exactly what gets imported. I'd happily wait another minute for a comparison if it meant I could close IDA on Friday and trust what I opened on Monday.
+Suppose I rename 200 functions on Friday. On Monday I open the same diff against the right IDB. The names are there. Which 200 did I change? What were they called on Thursday?
+
+The plugin knows the answers right up until I close it. That's when I could use a little less enthusiasm for freeing memory.
 
 I can always run the diff again. It's the afternoon I spent figuring out why there were two calls to the same function that I'd rather keep.
 
