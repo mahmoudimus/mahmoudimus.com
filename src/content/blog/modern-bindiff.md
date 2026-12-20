@@ -91,7 +91,7 @@ attrs->color = GetMatchColor(match.similarity);
 
 I can open a visual diff for each candidate. The [plugin talks over TCP](https://github.com/google/bindiff/blob/16dc8057d3b5d781c12f50981de8f10db354a203/ida/visual_diff.cc#L112-L133) to the Java application, starting it if necessary, and I get both graphs side by side. That's great once I've found the function I want to spend half an hour looking at. Getting from a few hundred functions down to the five worth opening is ...less than optimal.
 
-Blichmann filed [another proposal the same day](https://github.com/google/bindiff/issues/16). The Java UI depends on a proprietary graph library. He suggested rendering the graphs with web technologies so you could embed one in a disassembler or open it in a browser. I'd love to see that.
+Blichmann filed [another proposal the same day](https://github.com/google/bindiff/issues/16). The Java UI depends on a proprietary graph library. He suggested rendering the graphs with web technologies so you could embed one in a disassembler or open it in a browser. I liked that idea enough to go off and do it.
 
 There's a nice example of what maintaining a separate UI entails in [#22](https://github.com/google/bindiff/issues/22). A user couldn't read some of the characters in the UI. Changing the font in the config file worked. The follow-up was entirely reasonable. Could I please change the font in the settings dialog?
 
@@ -167,11 +167,49 @@ The second line is another test. I selected three matches, removed them in one g
 **Things you can do today, with a few qualifications**
 
 * [Repeated exports (#17)](https://github.com/google/bindiff/issues/17). Export Tuesday once and reuse the file from Python. There's also an [optional service](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/bindiff/server.py) that stores exports by content hash and caches completed comparisons. Comparing Tuesday with a different build still takes a new diff. The IDA workbench still exports the open IDB.
-* [Graphs (#16)](https://github.com/google/bindiff/issues/16) and [fonts (#22)](https://github.com/google/bindiff/issues/22). I can browse my side of the graph in IDA. The Qt tables [ask the system for a fixed-width font](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/panels.py#L190-L202). The proposed two-sided web viewer and a font picker for the Java UI are still separate projects.
+* [Graphs (#16)](https://github.com/google/bindiff/issues/16). As of 8.6.0 I can open both graphs in a browser and follow the selection back into IDA. I still haven't added a [font picker (#22)](https://github.com/google/bindiff/issues/22) to the Java UI.
 * [Variable names (#13)](https://github.com/google/bindiff/issues/13). We can [carry over stack variable names](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/controller.py#L456-L476) when the export has the name and we can match the instruction and operand. That leaves globals and locals we can't identify this way.
 * [Missing exports (#52)](https://github.com/google/bindiff/issues/52). The plugin can help install BinExport. I haven't established why the Envoy export failed, so I wouldn't promise that installing it again would help.
 
 **Still on my list.** [Names without comments (#32)](https://github.com/google/bindiff/issues/32) ought to be a checkbox. We've got [the opposite option](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/ida_plugin/bindiff_plugin.py#L289-L305), comments without names. The inspector can say *Port name* when it finds no comments. That's a description of what it found, which is a fairly lousy substitute for asking me what I want.
+
+## Where did the jump go?
+
+I gave the browser the [same two Insider exports](https://github.com/mahmoudimus/bindiff-ng/tree/v8.6.0/fixtures/insider). GCC on the left, LCC on the right. Take a look at the second block on the left.
+
+<figure>
+  <a href="/media/images/bindiff-insider-graphs.png"><img src="/media/images/bindiff-insider-graphs.png" width="1450" height="890" loading="lazy" style="max-width: 100%; height: auto" alt="GCC and LCC control flow graphs with an unpaired jump at 0x401398 on the GCC side"></a>
+  <figcaption>The little red box at 0x401398 is the entire block.</figcaption>
+</figure>
+
+It's one instruction. <code>jmp 0x4015b4</code>. I can spend a perfectly enjoyable afternoon following one of these things and forget what I opened IDA for in the first place.
+
+What caught my eye was the line above the graph. BinDiff calls this a 75.9% similarity match, gives it 86% confidence and tells me it matched 55 blocks. I used to label that second number “Block coverage” in the plugin.
+
+There are 60 blocks on the left and 56 on the right. I'll let you divide 55 by either of those numbers and see if you can get 86%.
+
+<figure>
+  <a href="/media/images/bindiff-insider-inspector.png"><img src="/media/images/bindiff-insider-inspector.png" width="1450" height="890" loading="lazy" style="max-width: 100%; height: auto" alt="Match inspector for _simplify_path showing six block algorithms and 46 matches from the first one"></a>
+  <figcaption>I changed the label.</figcaption>
+</figure>
+
+Call reference matching paired <code>sub_401384</code> with <code>_simplify_path</code>. Six different algorithms then matched blocks inside those functions. One of them, the top-down edge MD index, got 46 of the 55. Those steps have weights, and the weights go into the confidence calculation. I wanted to know who'd done the work, so now I can click **Match inspector** and ask.
+
+To try it, install the [8.6.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.6.0) and run
+
+```sh
+bindiff-ng serve --port 8710
+```
+
+Open [the workbench](http://127.0.0.1:8710/), pick <code>insider_gcc.BinExport</code> and <code>insider_lcc.BinExport</code>, click **Compare** and search for <code>_simplify_path</code>. The wheel includes the web UI. The comparison runs locally in C++.
+
+I can also turn on **Sync IDA** at both ends. Click a match in the browser and IDA jumps there. Follow a cross reference in IDA and, if the destination has a match, the browser follows me. I finally got to follow my cross references.
+
+## What else came over?
+
+I went looking for a faster way to match edges. [Vector 35](https://github.com/Vector35/google_bindiff/commit/55282a44be2c5e092bc001a7aab77e7fd4c4dc86) and [PR #95](https://github.com/google/bindiff/pull/95) had both done work on this. I ended up using one index for both. The part I had to be careful about was the order I got the edges back in. If the first match gets to keep a function, “the same edges, only faster” can give you a different diff.
+
+[oriori1703](https://github.com/oriori1703/bindiff/commit/93f27a33f26c440bec6e107437c877752cf36e3d) had also done a fair bit of work on matching callees, string references and position-independent code. I [kept the extra matching steps optional](https://github.com/mahmoudimus/bindiff-ng/blob/v8.6.0/docs/callee-matching.md). Later on I'll show you what happened when I switched on one that matched precisely zero functions.
 
 ## Six bytes of evidence
 
