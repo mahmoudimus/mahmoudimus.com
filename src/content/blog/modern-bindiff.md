@@ -167,7 +167,7 @@ That script never restarts IDA. [#69](https://github.com/google/bindiff/issues/6
 **Things you can do today, with a few qualifications**
 
 * [Repeated exports (#17)](https://github.com/google/bindiff/issues/17). Export Tuesday once and reuse the file from Python. There's also an [optional service](https://github.com/mahmoudimus/bindiff-ng/blob/v8.5.1/python/bindiff/server.py) that stores exports by content hash and caches completed comparisons. Comparing Tuesday with a different build still takes a new diff. The IDA workbench still exports the open IDB.
-* [Graphs (#16)](https://github.com/google/bindiff/issues/16). As of 8.6.0 I can open both graphs in a browser and follow the selection back into IDA. I still haven't added a [font picker (#22)](https://github.com/google/bindiff/issues/22) to the Java UI.
+* [Graphs (#16)](https://github.com/google/bindiff/issues/16). As of 8.6.0 I can open both graphs in a browser and follow the selection back into IDA. In 8.7.0 I can [change the font (#22)](https://github.com/google/bindiff/issues/22) in the browser. The Java UI is unchanged.
 * [Variable names (#13)](https://github.com/google/bindiff/issues/13). I can carry over stack names when the instruction and operand line up. For globals, [**Review global names**](https://github.com/mahmoudimus/bindiff-ng/blob/v8.6.0/python/ida_plugin/README.md) asks me about each rename. It takes two distinct matched instructions pointing at the same destination before I even get asked. Those renames aren't covered by the function name undo history.
 * [Missing exports (#52)](https://github.com/google/bindiff/issues/52). The plugin can help install BinExport. I haven't established why the Envoy export failed, so I wouldn't promise that installing it again would help.
 * [Names without comments (#32)](https://github.com/google/bindiff/issues/32). I spent a paragraph in the first version of this post explaining why this ought to be a checkbox. It's a checkbox. Look for **Function names only** under **Ready to port**. I can also right-click a function and choose **Port function names only**.
@@ -194,7 +194,7 @@ There are 60 blocks on the left and 56 on the right. I'll let you divide 55 by e
 
 Call reference matching paired <code>sub_401384</code> with <code>_simplify_path</code>. Six different algorithms then matched blocks inside those functions. One of them, the top-down edge MD index, got 46 of the 55. Those steps have weights, and the weights go into the confidence calculation. I wanted to know who'd done the work, so now I can click **Match inspector** and ask.
 
-To try it, install the [8.6.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.6.0) and run
+To try it, install the [8.7.0 wheel](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.7.0) and run
 
 ```sh
 bindiff-ng serve --port 8710
@@ -204,11 +204,79 @@ Open [the workbench](http://127.0.0.1:8710/), pick <code>insider_gcc.BinExport</
 
 I can also turn on **Sync IDA** at both ends. Click a match in the browser and IDA jumps there. Follow a cross reference in IDA and, if the destination has a match, the browser follows me. I finally got to follow my cross references.
 
+## Why this one? There were 451 others.
+
+I installed [8.7.0](https://github.com/mahmoudimus/bindiff-ng/releases/tag/v8.7.0), gave the browser a much bigger pair of exports and searched for <code>140007070</code>. One hit. Lovely. Then I read the small print.
+
+<figure>
+  <a href="/media/images/bindiff-87-browser.png"><img src="/media/images/bindiff-87-browser.png" width="1259" height="605" loading="lazy" style="max-width: 100%; height: auto" alt="BinDiff-NG browser inspector pairs sub_140007070 with sub_14007A86B and lists 451 eligible alternatives on the secondary side"></a>
+  <figcaption>One search result. Four hundred and fifty-one other functions it could have been.</figcaption>
+</figure>
+
+If you'd like to follow along, use the two [benchmark exports](https://github.com/mahmoudimus/bindiff-ng/tree/v8.7.0/fixtures/benchmark) starting with <code>730ba8</code> and <code>739a40</code>, in that order. I opened the same pair in IDA and clicked **Match evidence and review history**.
+
+<figure>
+  <a href="/media/images/bindiff-87-ida.png"><img src="/media/images/bindiff-87-ida.png" width="2280" height="700" loading="lazy" style="max-width: 100%; height: auto" alt="IDA 9.4 shows seven agreeing neighbours for both the selected function and the rejected candidate at 0x14007a7ca"></a>
+  <figcaption>Seven neighbours agree. Unfortunately, seven neighbours also agree with the first guy we turned down.</figcaption>
+</figure>
+
+Where did the 0.3375 come from?
+
+The [neighbour matcher](https://github.com/mahmoudimus/bindiff-ng/blob/v8.7.0/match/function_neighbour_assignment.cc#L363-L389) looks at the functions that call mine and the functions mine calls. For each neighbour BinDiff has already matched, it looks up the corresponding function on the other side. If that's a neighbour of the candidate, the candidate gets a vote. Calling the same function fifty times still gets you one vote.
+
+I went back to the exports and counted instructions. My function had 108. The two candidates had 160 and 205. Here's the output of [the little script I used](/media/files/bindiff-seven.py).
+
+```text
+451 rejected partners
+0x14007a86b  7 + 0.5 * 108/160 = 7.3375
+0x14007a7ca  7 + 0.5 * 108/205 = 7.2634
+```
+
+We divide the shorter length by the longer one and give you half a vote at most. That way six neighbours and a perfect size match can never beat seven neighbours. In this case the entire difference between first and second place was how close each function came to 108 instructions.
+
+There's one wrinkle. Two functions can't both have the same partner. This group was big enough to trip [the 256-function cutoff](https://github.com/mahmoudimus/bindiff-ng/blob/v8.7.0/match/function_neighbour_assignment.cc#L416-L438), so BinDiff considered pairs in descending score order. I checked the other end of the match, too. The best competing bid for <code>0x14007a86b</code> was 7.2548. Neither end had been spoken for when we got to 7.3375.
+
+Now look at the 62 matched instructions in the screenshot. I'd have happily told you those were part of the reason we picked that function. We picked the function **first**. Then we went looking for matching blocks inside it.
+
+Would I port the name? I'd go have a look at <code>0x14007a7ca</code> first.
+
+### What survives closing the window
+
+The bit I wanted to be able to do the following morning was this.
+
+```python
+from bindiff import BinDiffDatabase
+
+with BinDiffDatabase.open("comparison.BinDiff") as db:
+    pair = db.find_match(primary=0x140007070)
+    details = db.match_details(pair.id)
+    print(dict(details["facts"])["algorithm"])
+    # function: call graph neighbour assignment
+```
+
+I added [five optional tables](https://github.com/mahmoudimus/bindiff-ng/blob/v8.7.0/README.md#why-did-those-functions-match) to the SQLite file. <code>match_evidence</code> and <code>match_candidates</code> are where those numbers came from. So far I've instrumented neighbour assignment and code similarity. The latter uses a Dice score. Comparing it to 7.3375 would be an interesting way of ensuring it always loses.
+
+The trace stops at 262,144 decisions. You can check <code>candidates_truncated</code> in <code>diff_provenance</code>, along with the engine version, input hashes, matching settings and the order I ran the algorithms in. Both exporter versions say <code>unknown</code> on this run. The original files don't say which version wrote them. A sidecar can supply that now.
+
+If I collected prototypes, stack frame information, imports or other features in a sidecar, <code>function_metadata</code> keeps them with the result. Worth remembering before you send somebody a diff. In particular, removing a match doesn't make the names a secret again.
+
+I tried confirming a pair, undoing it and downloading the result. The pair was back to its original state. <code>review_history</code> said <code>confirm</code>, then <code>undo:confirm</code>. A fairly accurate account of my contribution. The browser keeps the data it needs for undo locally.
+
+I also opened the new files with the old Python reader and compared the function, block and instruction rows against the previous build. Across Insider, libssl and this benchmark, all 10,920 function pairs stayed put. Older files open in 8.7.0, too. I can't tell you who came second in a race I didn't record.
+
 ## What else came over?
 
 I went looking for a faster way to match edges. [Vector 35](https://github.com/Vector35/google_bindiff/commit/55282a44be2c5e092bc001a7aab77e7fd4c4dc86) and [PR #95](https://github.com/google/bindiff/pull/95) had both done work on this. I ended up using one index for both. The part I had to be careful about was the order I got the edges back in. If the first match gets to keep a function, “the same edges, only faster” can give you a different diff.
 
 [oriori1703](https://github.com/oriori1703/bindiff/commit/93f27a33f26c440bec6e107437c877752cf36e3d) had also done a fair bit of work on matching callees, string references and position-independent code. I [kept the extra matching steps optional](https://github.com/mahmoudimus/bindiff-ng/blob/v8.6.0/docs/callee-matching.md). Later on I'll show you what happened when I switched on one that matched precisely zero functions.
+
+A few things on the [upstream issue list](https://github.com/google/bindiff/issues) were particularly annoying while I was doing this.
+
+* [#9](https://github.com/google/bindiff/issues/9). I used to need a match to see the graph that would help me decide whether to make the match. In **Review & unmatched** I can now pick just one function on either side and open its flow graph.
+* [#40](https://github.com/google/bindiff/issues/40) and [#41](https://github.com/google/bindiff/issues/41). Double-click a block to read its first instructions. **Hide NOPs** takes the padding out of paired blocks. If the remaining instructions agree, the highlighting goes away. The saved diff stays put.
+* [#53](https://github.com/google/bindiff/issues/53). A block can continue at a lower address. I checked both the native reader and the browser with ranges in descending address order. They already followed the export order. Those are regression tests now.
+* [#96](https://github.com/google/bindiff/issues/96). I built a synthetic call graph with 1.26 million functions and 9.9 million edges. With the edge index built, looking up the edges for each function took 1.318 seconds **in total**. That's the part I timed. I haven't diffed two iOS applications that size in a second and a half.
+* [#82](https://github.com/google/bindiff/issues/82) is still a question mark. The native and Python readers now object before trying to load a single export larger than 2,147,483,647 bytes. The reporter had **two smaller files** and got the error at the end. Our writer inserts rows into SQLite. I haven't reproduced that failure.
 
 ## Six bytes of evidence
 
@@ -729,7 +797,11 @@ Six months from now, when I see `_free`, I'd quite like to know whether I spent 
 
 Suppose I rename 200 functions on Friday. On Monday I open the same diff against the right IDB. The names are there. Which 200 did I change? What were they called on Thursday?
 
-The plugin knows the answers right up until I close it. That's when I could use a little less enthusiasm for freeing memory.
+When I first published this, the plugin knew the answers right up until I closed it.
+
+In 8.7.0 I saved an IDB, quit IDA, started a second copy of IDA 9.4 and restored the old name. The [rename history](https://github.com/mahmoudimus/bindiff-ng/blob/v8.7.0/python/ida_plugin/name_history.py) lives in the IDB. I use both input hashes and both function addresses to find it. Without verifiable hashes, undo lasts for the session.
+
+There's a third name to worry about. Suppose I spent Saturday working out what the function actually does and renamed it myself. If the name in IDA has changed since the import, **Restore previous name** leaves it alone. It also refuses to take the old name away from another function.
 
 I can always run the diff again. It's the afternoon I spent figuring out why there were two calls to the same function that I'd rather keep.
 
@@ -739,6 +811,7 @@ I can always run the diff again. It's the afternoon I spent figuring out why the
 
 Run the scripts from the repository root. The sample exports are included. To compare binaries or IDA databases directly, you’ll need IDA Pro, a Python interpreter that can import <code>idapro</code> and the BinExport plugin. The worker gets its own matching settings for each run.
 
+- **Seven neighbours (v8.7.0)** — [bindiff-seven.py](/media/files/bindiff-seven.py)
 - **One-jump & `call sequence` (v8.2.0):** [bindiff-one-jump.py](/media/files/bindiff-one-jump.py)
 - **Call-site caller/callee fix:** [bindiff-callers.patch](/media/files/bindiff-callers.patch) · [bindiff-callers.py](/media/files/bindiff-callers.py) · [bindiff-callers.csv](/media/files/bindiff-callers.csv)
 - **Deterministic neighbor sorting:** [bindiff-repeatable.patch](/media/files/bindiff-repeatable.patch) · [bindiff-repeatable.csv](/media/files/bindiff-repeatable.csv)
